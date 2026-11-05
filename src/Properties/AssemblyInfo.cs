@@ -7,11 +7,11 @@ using System.Runtime.InteropServices;
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
 [assembly: AssemblyTitle("Aula Ink")]
-[assembly: AssemblyDescription("A tiny screen whiteboard software")]
+[assembly: AssemblyDescription("Pizarra y anotaciones para clases")]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("")]
-[assembly: AssemblyProduct("Aula Ink, basado en ppInk y gInk")]
-[assembly: AssemblyCopyright("Copyright © 2019 Weizhi Nai - © 2020-2024 Pubpub-ZZ")]
+[assembly: AssemblyCompany("AdriDev")]
+[assembly: AssemblyProduct("Aula Ink")]
+[assembly: AssemblyCopyright("Copyright © 2016-2020 Weizhi Nai - © 2020-2024 Pubpub-ZZ - © 2026 AdriDev (Aula Ink)")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 
@@ -33,7 +33,7 @@ using System.Runtime.InteropServices;
 // You can specify all the values or you can default the Build and Revision Numbers 
 // by using the '*' as shown below:
 // [assembly: AssemblyVersion("1.0.*")]
-[assembly: AssemblyVersion("0.1.2.0")]
-[assembly: AssemblyFileVersion("0.1.2.0")]
+[assembly: AssemblyVersion("0.1.3.0")]
+[assembly: AssemblyFileVersion("0.1.3.0")]
 [assembly: NeutralResourcesLanguage("en-US")]
 

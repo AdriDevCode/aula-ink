@@ -39,6 +39,81 @@ try {
     Assert ($bar.Width / $scale -le 520) 'The horizontal toolbar is wider than 520 logical pixels.'
     Assert ($top.Right -eq $bottom.Right) 'The two horizontal bars are not right aligned.'
     Assert ($bar.Controls.Find('Color', $true)[0].Visible) 'The named color control is missing.'
+    $display = $root.FormDisplay
+    $selector = $collection.GetType().GetMethod('SelectClassroomTool', $layoutFlags)
+    function Check-ShapePreview([string]$name, [int]$tool, [Drawing.Point[]]$pixels, [switch]$FromCenter) {
+        [void]$selector.Invoke($collection, [object[]]@($tool, [int]0))
+        $preview = [Drawing.Bitmap]::new(300, 230, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        try {
+            $graphics = [Drawing.Graphics]::FromImage($preview)
+            try {
+                if ($FromCenter) {
+                    $collection.CurrentMouseButton = [Windows.Forms.MouseButtons]::Right
+                    $display.DrawCustomOnGraphic($graphics, 140, 105, 210, 155)
+                } else {
+                    $display.DrawCustomOnGraphic($graphics, 70, 55, 210, 155)
+                }
+            } finally { $graphics.Dispose() }
+            foreach ($sample in $pixels) {
+                $inked = $false
+                for ($y=$sample.Y-2; $y -le $sample.Y+2; $y++) {
+                    for ($x=$sample.X-2; $x -le $sample.X+2; $x++) {
+                        if ($preview.GetPixel($x,$y).A -gt 0) { $inked = $true; break }
+                    }
+                    if ($inked) { break }
+                }
+                Assert $inked "The $name preview misses ($($sample.X),$($sample.Y))."
+            }
+            Assert ($preview.GetPixel(5,5).A -eq 0) "The $name preview changed pixels outside its area."
+        } finally {
+            $collection.CurrentMouseButton = [Windows.Forms.MouseButtons]::None
+            $preview.Dispose()
+        }
+    }
+    Check-ShapePreview 'line' 1 @([Drawing.Point]::new(70,55), [Drawing.Point]::new(140,105), [Drawing.Point]::new(210,155))
+    Check-ShapePreview 'rectangle' 2 @([Drawing.Point]::new(140,55), [Drawing.Point]::new(210,105), [Drawing.Point]::new(140,155), [Drawing.Point]::new(70,105))
+    Check-ShapePreview 'ellipse' 3 @([Drawing.Point]::new(140,55), [Drawing.Point]::new(210,105), [Drawing.Point]::new(140,155), [Drawing.Point]::new(70,105))
+    Check-ShapePreview 'arrow' 5 @([Drawing.Point]::new(70,55), [Drawing.Point]::new(140,105), [Drawing.Point]::new(210,155))
+    Check-ShapePreview 'centered rectangle' 2 @([Drawing.Point]::new(70,105), [Drawing.Point]::new(140,55), [Drawing.Point]::new(210,105)) -FromCenter
+    Check-ShapePreview 'centered ellipse' 3 @([Drawing.Point]::new(70,105), [Drawing.Point]::new(140,55), [Drawing.Point]::new(210,105)) -FromCenter
+    [void]$selector.Invoke($collection, [object[]]@([int]1, [int]0))
+    $edge = [Drawing.Bitmap]::new(180, 120, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    try {
+        $g = [Drawing.Graphics]::FromImage($edge)
+        try { $display.DrawCustomOnGraphic($g, 25, 30, 145, 82) } finally { $g.Dispose() }
+        $antialiasPixels = 0
+        for ($y=45; $y -le 68; $y++) {
+            for ($x=65; $x -le 100; $x++) {
+                $alpha = $edge.GetPixel($x, $y).A
+                if ($alpha -gt 0 -and $alpha -lt 255) { $antialiasPixels++ }
+            }
+        }
+        Assert ($antialiasPixels -gt 10) 'The diagonal preview lost its smoothed edges.'
+    } finally { $edge.Dispose() }
+    $lineCreator = $collection.GetType().GetMethod('AddLineStroke', $layoutFlags)
+    $committedLine = $lineCreator.Invoke($collection, [object[]]@([int]70, [int]55, [int]210, [int]155))
+    $root.SnapshotBasePath = $config
+    $previousSnapshotMode = $root.StrokesOnlySnapshot
+    $root.StrokesOnlySnapshot = $true
+    try {
+        $linePng = Join-Path $config 'native-dpi-line.png'
+        $display.SnapShot([Drawing.Rectangle]::new($display.Left,$display.Top,300,230), $linePng)
+        $capture = [Drawing.Bitmap]::new($linePng)
+        try {
+            $endAlpha = 0
+            for ($y=151; $y -le 158; $y++) {
+                for ($x=206; $x -le 213; $x++) {
+                    $endAlpha = [Math]::Max($endAlpha, $capture.GetPixel($x,$y).A)
+                }
+            }
+            Assert ($endAlpha -gt 128) 'The captured stroke was scaled away from its on-screen endpoint.'
+        } finally { $capture.Dispose() }
+    } finally {
+        $root.StrokesOnlySnapshot = $previousSnapshotMode
+        $collection.IC.Ink.DeleteStroke($committedLine)
+    }
+    [void]$selector.Invoke($collection, [object[]]@([int]0, [int]0))
+
     ( $bar.Controls.Find('Azul', $true)[0] ).PerformClick()
     Assert ($collection.IC.DefaultDrawingAttributes.Color.ToArgb() -eq [Drawing.Color]::DodgerBlue.ToArgb()) 'The direct blue swatch did not change the ink.'
     $chosenColor = [Drawing.Color]::FromArgb(92, 42, 142)
@@ -60,6 +135,7 @@ try {
     $collection.IC.Ink.DeleteStroke($legacy)
     $collection.SetClassroomSurface($dark)
     $collection.UseClassroomPen(0, $false)
+    Assert (!$assembly.GetType('gInk.Root').GetField('MeasureWhileDrawing').GetValue($null)) 'Measurement overlays are enabled by default.'
     $metrics = New-Object Microsoft.Ink.TabletPropertyMetrics
     $metrics.Minimum = 0
     $metrics.Maximum = 4096
@@ -197,7 +273,7 @@ try {
     $root.StartInk()
     Assert ($root.ClassroomBar.Visible) 'A recreated canvas lost the toolbar.'
     $root.ReinitForms = $false
-    'PASS: compact right-aligned toolbar, black startup ink, direct and custom colors, launcher off, surface switching, adaptive ink, round-trip with synthetic pressure, PNG capture, pointer, orientation, collapse, shortcut, undo/redo, original toolbar, settings with reinitialization, and restart'
+    'PASS: shape previews and antialiasing, drawing measurements off, compact right-aligned toolbar, black startup ink, direct and custom colors, launcher off, surface switching, adaptive ink, round-trip with synthetic pressure, PNG capture, pointer, orientation, collapse, shortcut, undo/redo, original toolbar, settings with reinitialization, and restart'
 } finally {
     if ($root.FormCollection -and $root.FormCollection.Visible) { $root.StopInk() }
     $root.trayIcon.Dispose()

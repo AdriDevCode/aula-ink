@@ -23,14 +23,16 @@ if (!$FrameworkRoot) {
     }
 }
 
-$version = '0.1.2'
+$version = '0.1.3'
 $release = Join-Path $repo 'release'
 $folder = Join-Path $release "AulaInk-$version-x64"
 [void](New-Item -ItemType Directory -Force $folder)
-& $msbuild (Join-Path $repo 'src\ppInk.csproj') /m /nologo /v:minimal /p:Configuration=Release /p:Platform=x64 "/p:TargetFrameworkRootPath=$FrameworkRoot\" "/p:ReferencePath=$assets" "/p:OutDir=$folder" /p:PreBuildEvent= /p:PostBuildEvent= /p:DebugType=None /p:DebugSymbols=false
+& $msbuild (Join-Path $repo 'src\ppInk.csproj') /m /nologo /v:minimal /p:Configuration=Release /p:Platform=x64 "/p:TargetFrameworkRootPath=$FrameworkRoot\" "/p:ReferencePath=$assets" "/p:OutDir=$folder" /p:PreBuildEvent= /p:PostBuildEvent= /p:DebugType=None /p:DebugSymbols=false /p:ResolveAssemblyReferencesFindRelatedFiles=false
 if ($LASTEXITCODE -ne 0) { throw "MSBuild terminó con código $LASTEXITCODE." }
 
-Get-ChildItem -LiteralPath $assets -File | Where-Object Extension -In '.ini','.png','.apng','.gif','.ico' |
+Get-ChildItem -LiteralPath $assets -File | Where-Object {
+    $_.Extension -in '.ini','.png','.apng','.gif','.ico'
+} |
     Copy-Item -Destination $folder
 foreach ($name in @('Microsoft.Ink.dll','Cyotek.Windows.Forms.ColorPicker.dll','GameOverlay.dll','SharpDX.dll','SharpDX.DXGI.dll','SharpDX.Direct2D1.dll')) {
     Copy-Item -LiteralPath (Join-Path $assets $name) -Destination $folder
@@ -43,6 +45,11 @@ foreach ($name in @('defaults.ini', 'config.ini')) {
     $ini = $ini -replace '(?mi)^Language_File\s*=[^\r\n]*','Language_File = es'
     $ini = $ini -replace '(?mi)^RESTServer_Url\s*=[^\r\n]*','RESTServer_Url ='
     $ini = $ini -replace '(?mi)^Close_On_Snap\s*=[^\r\n]*','Close_On_Snap = False'
+    if ($ini -match '(?mi)^Measure_While_Drawing\s*=') {
+        $ini = $ini -replace '(?mi)^Measure_While_Drawing\s*=[^\r\n]*','Measure_While_Drawing = False'
+    } else {
+        $ini = $ini.TrimEnd() + [Environment]::NewLine + 'Measure_While_Drawing = False' + [Environment]::NewLine
+    }
     # Disable the legacy launcher in the portable defaults. Running copies keep their own INI.
     $ini = $ini -replace '(?mi)^(Window_POS\s*=\s*-?\d+\s*,\s*-?\d+\s*,\s*\d+\s*,\s*)-?(\d+)', '$1-$2'
     $ini = $ini.Replace('%USERPROFILE%/Pictures/gInk/', '%USERPROFILE%/Pictures/Aula Ink/')

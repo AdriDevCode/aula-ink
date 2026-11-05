@@ -2872,7 +2872,7 @@ namespace gInk
             Root.CursorX0 = Int32.MinValue;
             Root.CursorY0 = Int32.MinValue;
             bool redefineScale = ((CurrentMouseButton == MouseButtons.Right) || ((int)CurrentMouseButton == 2)); // right button pressed
-            if (Root.MeasureWhileDrawing)
+            if (Root.MeasureEnabled && Root.MeasureWhileDrawing)
             {
                 if (redefineScale &&
                     (Root.ToolSelected == Tools.Hand || Root.ToolSelected == Tools.Line ||
@@ -3273,6 +3273,7 @@ namespace gInk
 
         public Point LasteXY;
         private long lastHintDraw;
+        private bool metricShownWhileDrawing;
 
         private void IC_MouseMove(object sender, CancelMouseEventArgs e)
         {
@@ -3359,7 +3360,7 @@ namespace gInk
                 }
                 else
                 {
-                    if (!Root.MeasureWhileDrawing)
+                    if (!(Root.MeasureEnabled && Root.MeasureWhileDrawing))
                         MetricToolTip.Hide(this);
                     return;
                 }
@@ -3446,7 +3447,21 @@ namespace gInk
                 Root.UponAllDrawingUpdate = true;
             }
 
-            if (currentStroke != null && Root.MeasureEnabled)
+            // Shape preview: request it right after the coordinates (and magnetism) are final.
+            if (currentStroke != null && Root.ToolSelected != Tools.Hand)
+                Root.FormDisplay?.QueueShapePreview();
+
+            if (currentStroke != null && !(Root.MeasureEnabled && Root.MeasureWhileDrawing))
+            {
+                // Measurement while drawing is opt-in (Measure_While_Drawing): hide any residual tooltip once.
+                if (metricShownWhileDrawing || lastHintDraw != 0)
+                {
+                    MetricToolTip.Hide(this);
+                    metricShownWhileDrawing = false;
+                    lastHintDraw = 0;
+                }
+            }
+            else if (currentStroke != null)
             {
                 if ((DateTime.Now.Ticks - lastHintDraw) > (200 * 10000))
                 {
@@ -3479,6 +3494,7 @@ namespace gInk
                     }
 
                     MetricToolTip.Show(str, this, e.X, e.Y - 80);
+                    metricShownWhileDrawing = true;
                     lastHintDraw = DateTime.Now.Ticks;
                 }
             }

@@ -156,8 +156,8 @@ namespace gInk
 
             if (Root.DirectX)
             {
-                DXCapturedBmp = new Bitmap(this.Width, this.Height, PixelFormat.Format32bppArgb);
-                DXInprogressBmp = new Bitmap(this.Width, this.Height, PixelFormat.Format32bppArgb);
+                DXCapturedBmp = CreateInkBitmap(Width, Height);
+                DXInprogressBmp = CreateInkBitmap(Width, Height);
                 DXCaptureGraphics = Graphics.FromImage(DXCapturedBmp);
                 DXInProgressGraphics = Graphics.FromImage(DXInprogressBmp);
                 DXCaptureMemIO = new System.IO.MemoryStream();
@@ -903,12 +903,19 @@ namespace gInk
             }
         }
 
+        private Bitmap CreateInkBitmap(int width, int height)
+        {
+            var bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+            bitmap.SetResolution(gOneStrokeCanvus.DpiX, gOneStrokeCanvus.DpiY);
+            return bitmap;
+        }
+
         private Bitmap RenderSnapshot(Rectangle rect, bool ignoreBackground)
         {
             var capture = new Bitmap(rect.Width, rect.Height, PixelFormat.Format32bppArgb);
             try
             {
-                using (var canvas = new Bitmap(Width, Height, PixelFormat.Format32bppArgb))
+                using (var canvas = CreateInkBitmap(Width, Height))
                 using (var graphics = Graphics.FromImage(capture))
                 {
                     DrawStrokes(canvas, ignoreBackground);
@@ -958,38 +965,11 @@ namespace gInk
             finally { ReleaseDC(IntPtr.Zero, screenDc); }
         }
 
-        private Pen PenForDrawOn(DrawingAttributes dr, DashStyle st)
-        {
-            if (dr == null)
-                dr = Root.FormCollection.IC.DefaultDrawingAttributes;
-            Pen p = new Pen(Color.FromArgb(255 - dr.Transparency, dr.Color), Root.HiMetricToPixel(dr.Width));
-            p.DashStyle = st != DashStyle.Custom ? st : DashStyle.Solid;
-
-            return p;
-        }
-
-        public void DrawLineOnGraphic(Graphics g, int CursorX0, int CursorY0, int CursorX, int CursorY, DrawingAttributes dr = null, DashStyle st = DashStyle.Solid)
-        {
-            Pen p = PenForDrawOn(dr, st);
-
-            gOutCanvus.DrawLine(p, CursorX0, CursorY0 , CursorX, CursorY);
-            p.Dispose();
-        }
-        public void DrawRectOnGraphic(Graphics g, int CursorX0, int CursorY0, int CursorX, int CursorY,DrawingAttributes dr=null, DashStyle st=DashStyle.Solid)
-        {
-            int dX = Math.Abs(CursorX - CursorX0);
-            int dY = Math.Abs(CursorY - CursorY0);
-
-            Pen p = PenForDrawOn(dr, st);
-            gOutCanvus.DrawRectangle(p,Math.Min(CursorX0,CursorX), Math.Min(CursorY0, CursorY), dX, dY);
-            p.Dispose();
-        }
         public void DrawImagesOnGraphic(Graphics g, List<Point> pts, Image img, int W, int H, DrawingAttributes dr = null, DashStyle st = DashStyle.Solid, bool OnLine = false)
         {
             Double Rotation = 0.0D;
             if (pts == null)
                 return;
-            //Pen p = PenForDrawOn(dr, st);
             Point PrevPoint = new Point(Int32.MinValue, Int32.MinValue);
             if(OnLine && pts.Count >= 2)
             {
@@ -1009,87 +989,63 @@ namespace gInk
 
                 if (Rotation != 0)
                 {
-                    gOutCanvus.TranslateTransform(pt.X + W / 2, pt.Y + H / 2);
-                    gOutCanvus.RotateTransform((float)Rotation);
-                    gOutCanvus.TranslateTransform(-(pt.X + W / 2), -(pt.Y + H / 2));
+                    g.TranslateTransform(pt.X + W / 2, pt.Y + H / 2);
+                    g.RotateTransform((float)Rotation);
+                    g.TranslateTransform(-(pt.X + W / 2), -(pt.Y + H / 2));
                 }
-                gOutCanvus.DrawImage(img, new Rectangle(pt.X, pt.Y, W, H));
-                gOutCanvus.ResetTransform();
+                g.DrawImage(img, new Rectangle(pt.X, pt.Y, W, H));
+                g.ResetTransform();
             }
-            //p.Dispose();
         }
-        public void DrawEllipseOnGraphic(Graphics g, int CursorX0, int CursorY0, int CursorX, int CursorY, DrawingAttributes dr = null, DashStyle st = DashStyle.Solid)
-        {
-            int dX = Math.Abs(CursorX - CursorX0);
-            int dY = Math.Abs(CursorY - CursorY0);
-
-            Pen p = PenForDrawOn(dr, st);        
-            gOutCanvus.DrawEllipse(p, CursorX0 - dX, CursorY0 - dY, 2 * dX, 2 * dY);
-            p.Dispose();
-        }
-
-        public void DrawArrowOnGraphic(Graphics g, int CursorX0, int CursorY0, int CursorX, int CursorY, DrawingAttributes dr = null, DashStyle st = DashStyle.Solid)
-        {
-            Point[] pts = new Point[5];
-            double theta = Math.Atan2(CursorY - CursorY0, CursorX - CursorX0);
-            Pen p = PenForDrawOn(dr, st);
-
-            double l = Root.FormCollection.ArrowVarLen();
-
-            gOutCanvus.DrawLine(p,CursorX0, CursorY0, (int)(CursorX0 + Math.Cos(theta + Root.ArrowAngle) * l), (int)(CursorY0 + Math.Sin(theta + Root.ArrowAngle) * l));
-            gOutCanvus.DrawLine(p, CursorX0, CursorY0, (int)(CursorX0 + Math.Cos(theta - Root.ArrowAngle) * l), (int)(CursorY0 + Math.Sin(theta - Root.ArrowAngle) * l));
-            gOutCanvus.DrawLine(p, CursorX0, CursorY0, CursorX,CursorY);
-
-            p.Dispose();
-        }
-
         public void DrawCustomOnGraphic(Graphics g, int CursorX0, int CursorY0, int CursorX, int CursorY)
         {
-            if ((CursorX0 != int.MinValue) || (CursorY0 != int.MinValue))
+            if (g == null)
+                return;
+            SmoothingMode previousSmoothing = g.SmoothingMode;
+            try
             {
-                DrawingAttributes da = Root.FormCollection.IC.DefaultDrawingAttributes; ;
-                DashStyle ds;
-                try
-                {
-                    ds = Root.LineStyleFromString(Root.LineStyleToString(da.ExtendedProperties));
-                    if (ds == DashStyle.Custom) 
-                        ds = DashStyle.Solid;
-                }
-                catch
-                {
-                    ds = DashStyle.Solid;
-                }
-                if (Root.FormCollection.ZoomCapturing)
-                    DrawRectOnGraphic(g, CursorX0, CursorY0, CursorX, CursorY, da, ds);
-                //DrawRectOnGraphic(g, CursorX0, CursorY0, CursorX, CursorY,Root.FormCollection.IC.Ink.Strokes[Root.FormCollection.IC.Ink.Strokes.Count-1].DrawingAttributes);
-                else if ((Root.ToolSelected == Tools.Line) || (Root.ToolSelected == Tools.Poly))
-                    DrawLineOnGraphic(g, CursorX0, CursorY0, CursorX, CursorY, da, ds);
-                else if ((Root.ToolSelected == Tools.Rect) || (Root.ToolSelected == Tools.ClipArt) || (Root.ToolSelected == Tools.PatternLine && Root.FormCollection.PatternLineSteps == 0))
-                    if ((Root.FormCollection.CurrentMouseButton == MouseButtons.Right) || ((int)(Root.FormCollection.CurrentMouseButton) == 2))
-                        DrawRectOnGraphic(g, 2 * CursorX0 - CursorX, 2 * CursorY0 - CursorY, CursorX, CursorY, da, ds);
-                    else
-                        DrawRectOnGraphic(g, CursorX0, CursorY0, CursorX, CursorY, da, ds);
-                else if (Root.ToolSelected == Tools.PatternLine && Root.FormCollection.PatternLineSteps == 1)
-                {
-                    bool m = (Root.FormCollection.CurrentMouseButton == MouseButtons.Right) || ((int)(Root.FormCollection.CurrentMouseButton) == 2);
-                    List<Point> pts = new List<Point>();
-                    pts.Add(new Point() { X = CursorX0 - (m ? (Root.ImageStamp.X / 2) : 0), Y = CursorY0 - (m ? (Root.ImageStamp.Y / 2) : 0) });
-                    pts.Add(new Point() { X = CursorX - (m ? (Root.ImageStamp.X / 2) : 0), Y = CursorY - (m ? (Root.ImageStamp.Y / 2) : 0) });
-                    DrawImagesOnGraphic(g, pts, Root.FormCollection.PatternImage, Root.ImageStamp.X, Root.ImageStamp.Y,OnLine: Root.FormCollection.RotatingOnLine);
-                }
-                else if (Root.ToolSelected == Tools.PatternLine && Root.FormCollection.PatternLineSteps == 2)
-                    DrawImagesOnGraphic(g, Root.FormCollection.PatternPoints,Root.FormCollection.PatternImage, Root.ImageStamp.X, Root.ImageStamp.Y,OnLine: Root.FormCollection.RotatingOnLine);
-                else if (Root.ToolSelected == Tools.Oval)
-                    if ((Root.FormCollection.CurrentMouseButton == MouseButtons.Right) || ((int)(Root.FormCollection.CurrentMouseButton) == 2))
-                        DrawEllipseOnGraphic(g, CursorX0, CursorY0, CursorX, CursorY, da, ds);
-                    else
-                        DrawEllipseOnGraphic(g, (CursorX0 + CursorX) / 2, (CursorY0 + CursorY) / 2, CursorX, CursorY, da, ds);
-                else if ((Root.ToolSelected == Tools.StartArrow) || (Root.ToolSelected == Tools.EndArrow))
-                    if ((Root.ToolSelected == Tools.StartArrow) ^ ((Root.FormCollection.CurrentMouseButton == MouseButtons.Right) || ((int)(Root.FormCollection.CurrentMouseButton) == 2)))
-                        DrawArrowOnGraphic(g, CursorX, CursorY, CursorX0, CursorY0, da, ds);
-                    else
-                        DrawArrowOnGraphic(g, CursorX0, CursorY0, CursorX, CursorY, da, ds);
+                // Antialiased preview, like the ink renderer used for the final stroke; state is restored afterwards.
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                DrawCustomOnGraphicCore(g, CursorX0, CursorY0, CursorX, CursorY);
             }
+            finally
+            {
+                g.SmoothingMode = previousSmoothing;
+            }
+        }
+
+        private void DrawCustomOnGraphicCore(Graphics g, int x0, int y0, int x, int y)
+        {
+            if (x0 == int.MinValue || y0 == int.MinValue || x == int.MinValue || y == int.MinValue)
+                return;
+
+            var canvas = Root.FormCollection;
+            bool right = canvas.CurrentMouseButton == MouseButtons.Right || (int)canvas.CurrentMouseButton == 2;
+            int tool = Root.ToolSelected;
+            ShapeGeometry shape;
+            if (canvas.ZoomCapturing)
+                shape = ShapeGeometry.Create(ShapeKind.Rect, x0, y0, x, y);
+            else if (tool == Tools.PatternLine && canvas.PatternLineSteps != 0)
+            {
+                if (canvas.PatternLineSteps == 1)
+                {
+                    int offsetX = right ? Root.ImageStamp.X / 2 : 0;
+                    int offsetY = right ? Root.ImageStamp.Y / 2 : 0;
+                    var points = new List<Point> { new Point(x0 - offsetX, y0 - offsetY), new Point(x - offsetX, y - offsetY) };
+                    DrawImagesOnGraphic(g, points, canvas.PatternImage, Root.ImageStamp.X, Root.ImageStamp.Y, OnLine: canvas.RotatingOnLine);
+                }
+                else if (canvas.PatternLineSteps == 2)
+                    DrawImagesOnGraphic(g, canvas.PatternPoints, canvas.PatternImage, Root.ImageStamp.X, Root.ImageStamp.Y, OnLine: canvas.RotatingOnLine);
+                return;
+            }
+            else if (!ResolveShape(tool, right, x0, y0, x, y, out shape))
+                return;
+
+            var attributes = canvas.IC.DefaultDrawingAttributes;
+            DashStyle style = PreviewDashStyle(attributes);
+            double arrowLength = shape.Kind == ShapeKind.Arrow ? canvas.ArrowVarLen() : 0;
+            using (var pen = CreateShapePen(Color.FromArgb(255 - attributes.Transparency, attributes.Color), PreviewPenWidth(attributes, style), style))
+                DrawShapeGeometry(g, shape, pen, arrowLength, Root.ArrowAngle);
         }
 
         public int Test()
@@ -1196,7 +1152,11 @@ namespace gInk
                     p.Dispose();
                 }
                 else if (Root.Snapping<=0)
+                {
                     DrawCustomOnGraphic(gOutCanvus, Root.CursorX0, Root.CursorY0, Root.CursorX, Root.CursorY);
+                    // the full frame contains the current shape: the next partial preview must erase it
+                    RememberFullFrameShape();
+                }
             }
 
             if (Root.FormCollection.SpotLightMode || Root.FormCollection.SpotLightTemp)
@@ -1354,7 +1314,11 @@ namespace gInk
 			{ // Drawing in progress : we get the last stroke in the list, if we have to draw because not deleted and not a shape in progress
               //we replace the rectangle containing the stroke by the saved one and 
 
-				if (Root.FormCollection.IC.Ink.Strokes.Count > 0)
+				if (TryRenderLivePreview())
+				{
+					// partial preview handled (or nothing changed since the last frame): skip the full redraw
+				}
+				else if (Root.FormCollection.IC.Ink.Strokes.Count > 0)
 				{
 					Stroke stroke = Root.FormCollection.IC.Ink.Strokes[Root.FormCollection.IC.Ink.Strokes.Count - 1];
 					if ((!stroke.Deleted) && (!Root.FormCollection.ZoomCapturing)&&(Root.ToolSelected == Tools.Hand))
@@ -1431,7 +1395,7 @@ namespace gInk
 
         public void DrawInProgressStroke(GameOverlay.Drawing.Graphics g)
         {
-            Bitmap bmp = new Bitmap(this.Width, this.Height, PixelFormat.Format32bppArgb);
+            Bitmap bmp = CreateInkBitmap(Width, Height);
             DrawStrokes(bmp, true);
             System.IO.MemoryStream io = new System.IO.MemoryStream();
             bmp.Save(io, ImageFormat.Png);
@@ -1460,9 +1424,6 @@ namespace gInk
 
             if (Root.FingerInAction)
             {
-                if (TryRenderFreehandPreview())
-                    return;
-
                 if (Root.FormCollection.IC.Ink.Strokes.Count > 0)
                 {                    
                     Stroke stroke = Root.FormCollection.IC.Ink.Strokes[Root.FormCollection.IC.Ink.Strokes.Count - 1];
