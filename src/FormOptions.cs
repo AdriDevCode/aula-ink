@@ -113,7 +113,7 @@ namespace gInk
             ToolbarDwg.BackColor = Color.FromArgb(Root.ToolbarBGColor[0], Root.ToolbarBGColor[1], Root.ToolbarBGColor[2], Root.ToolbarBGColor[3]);
             ToolbarOrientationBtn.BackgroundImage = ToolBarOrientationIcons[Root.ToolbarOrientation];
             if(Root.StampFileNames.Count != Root.FormCollection.ClipartsDlg.ImageListViewer.Items.Count 
-                && MessageBox.Show(Root.Local.QuestionClipArtUpdate,"ppInk",MessageBoxButtons.YesNo)==DialogResult.Yes)
+                && MessageBox.Show(Root.Local.QuestionClipArtUpdate,"Aula Ink",MessageBoxButtons.YesNo)==DialogResult.Yes)
             {
                 Root.StampFileNames.Clear();
                 foreach (ListViewItem it in Root.FormCollection.ClipartsDlg.ImageListViewer.Items)

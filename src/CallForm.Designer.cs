@@ -59,7 +59,7 @@ namespace gInk
             this.ShowInTaskbar = false;
             this.SizeGripStyle = System.Windows.Forms.SizeGripStyle.Hide;
             this.StartPosition = System.Windows.Forms.FormStartPosition.Manual;
-            this.Text = "ppInk";
+            this.Text = "Aula Ink";
             this.TopMost = true;
             this.TransparencyKey = System.Drawing.Color.White;
             this.Activated += new System.EventHandler(this.CallForm_Activated);
