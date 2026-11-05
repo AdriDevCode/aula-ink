@@ -153,6 +153,8 @@ namespace gInk
             FormCollection.gpButtons.Visible = legacy;
             if (legacy)
             {
+                if (FormCollection.LegacyPensStale)
+                    FormCollection.recomputePensSet();
                 ClassroomBar?.Suspend();
                 if (PointerMode)
                     FormButtonHitter.Show();

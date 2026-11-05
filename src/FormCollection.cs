@@ -3949,9 +3949,12 @@ namespace gInk
 
             if (tool != Tools.Move && tool != Tools.Copy && tool != Tools.Scale && tool != Tools.Rotate && tool != Tools.Edit && tool != Tools.Invalid)  // for  all std tools we clear selection
             {
+                // Redraw only if a selection or highlight is actually on screen (a full redraw costs ~12 ms).
+                bool visibleSelection = InprogressSelection != null || StrokesSelection.Count > 0 || Root.StrokeHovered != null;
                 InprogressSelection = null;
                 StrokesSelection.Clear();
-                Root.UponAllDrawingUpdate = true;
+                if (visibleSelection || Root.LegacyToolbar)
+                    Root.UponAllDrawingUpdate = true;
             }
 
             if (tool == Tools.Invalid)
@@ -4402,7 +4405,8 @@ namespace gInk
                 if (erasedSelection)
                     SaveUndoStrokes();
                 Root.LassoMode = false;
-                Root.UponAllDrawingUpdate = true;
+                if (erasedSelection || Root.LegacyToolbar)
+                    Root.UponAllDrawingUpdate = true; // nothing changed on screen otherwise (~12 ms saved)
                 SetEraserCursor();
 
                 ActivateStrokesInput(true);
@@ -6115,8 +6119,20 @@ namespace gInk
 
         }
 
+        /// <summary>The pen icons of ppInk's original toolbar need rebuilding before it is shown.</summary>
+        internal bool LegacyPensStale;
+
         public void recomputePensSet(int firstPen = -1, int currentPen = -1)
         {
+            // With the Aula Ink bar these icons are hidden: rebuilding ten of them and redrawing the
+            // whole screen cost 20-30 ms (+ ~12 ms) on every tool or color change. Do it when the
+            // original toolbar is opened instead (Root.UseLegacyToolbar).
+            if (!Root.LegacyToolbar && Root.ClassroomBar != null)
+            {
+                LegacyPensStale = true;
+                return;
+            }
+            LegacyPensStale = false;
             if(firstPen<0)
             {
                 firstPen = FirstPenDisplayed;

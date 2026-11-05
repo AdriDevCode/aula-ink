@@ -196,9 +196,36 @@ namespace gInk
             get
             {
                 CreateParams cp = base.CreateParams;
-                cp.ExStyle |= 0x80; // WS_EX_TOOLWINDOW
+                // WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE: clicking the bar must never take the focus.
+                // When it did, the first press on the board after any button (color, Borrador,
+                // Formas...) only re-activated the board and was lost, which felt like a delay.
+                // It also keeps PowerPoint's keyboard focus while Cursor is on.
+                cp.ExStyle |= 0x80 | 0x08000000;
                 return cp;
             }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_MOUSEACTIVATE = 0x0021, MA_NOACTIVATE = 3;
+            if (m.Msg == WM_MOUSEACTIVATE)
+            {
+                m.Result = (IntPtr)MA_NOACTIVATE;
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        /// <summary>
+        /// After a bar action that leaves a drawing tool active, the board must own the input so the
+        /// very next press draws or erases. In Cursor mode nothing is touched (PowerPoint keeps it).
+        /// </summary>
+        private void HandInputToBoard()
+        {
+            if (root.PointerMode || modalDepth > 0 || Canvas == null || !Canvas.Visible || Canvas.IsDisposed)
+                return;
+            if (Form.ActiveForm != Canvas)
+                Canvas.Activate();
         }
 
         private static string Shortcut(Hotkey key) => key != null && key.Key != 0 ? " (" + key + ")" : "";
@@ -491,7 +518,14 @@ namespace gInk
             var button = new ClassroomButton(name, glyph) { AccessibleDescription = explanation };
             tips.SetToolTip(button, name + " · " + explanation);
             if (action != null)
-                button.Click += (sender, args) => { if (!Canvas.IC.CollectingInk) { action(); RefreshState(); } };
+                button.Click += (sender, args) =>
+                {
+                    if (Canvas.IC.CollectingInk) return;
+                    action();
+                    RefreshState();
+                    if (popup == null || popup.IsDisposed || !popup.Visible)
+                        HandInputToBoard();
+                };
             Controls.Add(button);
             return button;
         }
@@ -758,7 +792,13 @@ namespace gInk
                 item.Click += (sender, args) =>
                 {
                     // Let WinForms finish closing the menu before opening a modal tool.
-                    BeginInvoke(new Action(() => { if (Canvas.Visible && !Canvas.IC.CollectingInk) { action(); RefreshState(); } }));
+                    BeginInvoke(new Action(() =>
+                    {
+                        if (!Canvas.Visible || Canvas.IC.CollectingInk) return;
+                        action();
+                        RefreshState();
+                        HandInputToBoard();
+                    }));
                 };
             else
             {

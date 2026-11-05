@@ -42,6 +42,7 @@ namespace gInk
             Cursor = Cursors.Default;
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque, true);
+            TabStop = false;
             BackColor = Color.FromArgb(28, 41, 56);
         }
 
