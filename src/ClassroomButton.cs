@@ -37,7 +37,9 @@ namespace gInk
             FlatStyle = FlatStyle.Flat;
             FlatAppearance.BorderSize = 0;
             ForeColor = TextColor;
-            Cursor = Cursors.Hand;
+            // Keep the user's own pointer. WinForms' Cursors.Hand is a built-in white hand that
+            // ignores the Windows pointer scheme (for example a black pointer).
+            Cursor = Cursors.Default;
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque, true);
             BackColor = Color.FromArgb(28, 41, 56);

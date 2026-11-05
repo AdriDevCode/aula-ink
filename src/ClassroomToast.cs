@@ -246,12 +246,6 @@ namespace gInk
             }
         }
 
-        protected override void OnMouseMove(MouseEventArgs e)
-        {
-            base.OnMouseMove(e);
-            Cursor = !actionBounds.IsEmpty && actionBounds.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
-        }
-
         protected override void Dispose(bool disposing)
         {
             if (disposing)
