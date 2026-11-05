@@ -307,11 +307,16 @@ namespace gInk
             {
                 bmp.MakeTransparent(bmp.GetPixel(0, 0));
             }
-            Bitmap imgout = new Bitmap((int)Math.Round(cursorsize[0] * scale), (int)Math.Round(cursorsize[1] * scale), PixelFormat.Format32bppArgb);
-            Graphics myGraphics = Graphics.FromImage(imgout);
-            myGraphics.DrawImage(bmp, 0, 0, imgout.Width, imgout.Height);
-            myGraphics.Dispose();
-            return CreateCursorFromBitmap(imgout, (int)Math.Round(hotSpot[0] * scale), (int)Math.Round(hotSpot[1] * scale));
+            using (bmp)
+            using (var imgout = new Bitmap(Math.Max(1, (int)Math.Round(cursorsize[0] * scale)),
+                Math.Max(1, (int)Math.Round(cursorsize[1] * scale)), PixelFormat.Format32bppArgb))
+            {
+                using (var graphics = Graphics.FromImage(imgout))
+                    graphics.DrawImage(bmp, 0, 0, imgout.Width, imgout.Height);
+                var generated = CreateCursorFromBitmap(imgout, (int)Math.Round(hotSpot[0] * scale), (int)Math.Round(hotSpot[1] * scale));
+                generated.Tag = null; // Shared until the next session initialization.
+                return generated;
+            }
         }
 
         string[] ImageExts = { ".png" };
@@ -461,33 +466,62 @@ namespace gInk
             return img;
         }
 
-        public struct IconInfo
+        public static System.Windows.Forms.Cursor CreateCursorFromBitmap(Bitmap bitmap, int hotX = -1, int hotY = -1)
         {
-            public bool fIcon;
-            public int xHotspot;
-            public int yHotspot;
-            public IntPtr hbmMask;
-            public IntPtr hbmColor;
-        }
-        [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool GetIconInfo(IntPtr hIcon, ref IconInfo pIconInfo);
-        [DllImport("user32.dll")]
-        public static extern IntPtr CreateIconIndirect(ref IconInfo icon);
+            int width = Math.Min(256, bitmap.Width);
+            int height = Math.Min(256, bitmap.Height);
+            using (var image = new Bitmap(width, height, PixelFormat.Format32bppArgb))
+            {
+                using (var graphics = Graphics.FromImage(image))
+                {
+                    graphics.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+                    graphics.DrawImage(bitmap, 0, 0, width, height);
+                }
+                int x = hotX < 0 ? width / 2 : Math.Min(width - 1, hotX * width / bitmap.Width);
+                int y = hotY < 0 ? height / 2 : Math.Min(height - 1, hotY * height / bitmap.Height);
+                int maskStride = (width + 31) / 32 * 4;
+                var mask = new byte[maskStride * height];
+                using (var stream = new MemoryStream())
+                using (var writer = new BinaryWriter(stream))
+                {
+                    writer.Write((ushort)0);
+                    writer.Write((ushort)2); // CUR file
+                    writer.Write((ushort)1);
+                    writer.Write((byte)(width % 256));
+                    writer.Write((byte)(height % 256));
+                    writer.Write((ushort)0);
+                    writer.Write((ushort)x);
+                    writer.Write((ushort)y);
+                    writer.Write(40 + width * height * 4 + mask.Length);
+                    writer.Write(22);
+                    writer.Write(40); // BITMAPINFOHEADER
+                    writer.Write(width);
+                    writer.Write(height * 2); // Color pixels and the AND mask.
+                    writer.Write((ushort)1);
+                    writer.Write((ushort)32);
+                    for (int i = 0; i < 6; i++) writer.Write(0);
 
-        /// Create a cursor from a bitmap, with the hot spot in the middle
-        public static System.Windows.Forms.Cursor CreateCursorFromBitmap(Bitmap bmp, int hotX = -1, int hotY = -1)
-        {
-            IntPtr ptr = (bmp).GetHicon();
-            IconInfo tmp = new IconInfo();
-            GetIconInfo(ptr, ref tmp);
-            tmp.xHotspot = hotX >= 0 ? hotX : (bmp.Width / 2);
-            tmp.yHotspot = hotY >= 0 ? hotY : (bmp.Height / 2);
-            tmp.fIcon = false;
-            ptr = CreateIconIndirect(ref tmp);
-            System.Windows.Forms.Cursor cu = new System.Windows.Forms.Cursor(ptr);
-            cu.Tag = 2;
-            return cu;
+                    BitmapData data = image.LockBits(new Rectangle(0, 0, width, height),
+                        ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                    try
+                    {
+                        var row = new byte[width * 4];
+                        for (int line = height - 1; line >= 0; line--)
+                        {
+                            Marshal.Copy(IntPtr.Add(data.Scan0, line * data.Stride), row, 0, row.Length);
+                            writer.Write(row);
+                            for (int column = 0; column < width; column++)
+                                if (row[column * 4 + 3] == 0)
+                                    mask[(height - 1 - line) * maskStride + column / 8] |= (byte)(0x80 >> (column % 8));
+                        }
+                    }
+                    finally { image.UnlockBits(data); }
+                    writer.Write(mask);
+                    writer.Flush();
+                    stream.Position = 0;
+                    return new System.Windows.Forms.Cursor(stream) { Tag = 2 };
+                }
+            }
         }
 
         public Bitmap buildColorPicker(Color col, int transparency)
@@ -570,6 +604,7 @@ namespace gInk
             IC.CursorDown += IC_CursorDown;
             IC.MouseWheel += IC_MouseWheel;
             IC.Stroke += IC_Stroke;
+            IC.NewPackets += (sender, args) => Root.FormDisplay?.QueueFreehandPreview();
 
             StrokesSelection = IC.Ink.CreateStrokes();
 
@@ -4929,71 +4964,38 @@ namespace gInk
 
         private void SetPenTipCursor()
         {
-            Bitmap bitmaptip = (Bitmap)(gInk.Properties.Resources._null).Clone();
-            Graphics g = Graphics.FromImage(bitmaptip);
-            DrawingAttributes dda = IC.DefaultDrawingAttributes;
-            Brush cbrush;
-            Point widt;
             if (Root.CanvasCursor == 0)
             {
-
-                try
-                {
-                    IC.Cursor = cursorred;
-                }
-                catch
-                {
-                    IC.Cursor = getCursFromDiskOrRes(Root.cursorarrowFileName, System.Windows.Forms.Cursors.NoMove2D);
-                }
-                System.Windows.Forms.Cursor.Position = new Point(System.Windows.Forms.Cursor.Position.X, System.Windows.Forms.Cursor.Position.Y);
+                IC.Cursor = cursorred ?? System.Windows.Forms.Cursors.Cross;
                 return;
             }
-            if (!Root.EraserMode)
-            {
-                cbrush = new SolidBrush(IC.DefaultDrawingAttributes.Color);
-                //Brush cbrush = new SolidBrush(Color.FromArgb(255 - dda.Transparency, dda.Color.R, dda.Color.G, dda.Color.B));
-                widt = new Point((int)IC.DefaultDrawingAttributes.Width, 0);
-            }
-            else
-            {
-                cbrush = new SolidBrush(Color.Black);
-                widt = new Point(60, 0);
-            }
-            try
-            {
-                if (Root.FormDisplay != null)
-                    IC.Renderer.InkSpaceToPixel(Root.FormDisplay.gOneStrokeCanvus, ref widt);
-            }
-            catch  // not in good context. considered to be able to stop processing at that time
-            {
+            if (Root.FormDisplay?.gOneStrokeCanvus == null)
                 return;
-            }
 
-            IntPtr screenDc = GetDC(IntPtr.Zero);
-            const int VERTRES = 10;
-            const int DESKTOPVERTRES = 117;
-            int LogicalScreenHeight = GetDeviceCaps(screenDc, VERTRES);
-            int PhysicalScreenHeight = GetDeviceCaps(screenDc, DESKTOPVERTRES);
-            float ScreenScalingFactor = (float)PhysicalScreenHeight / (float)LogicalScreenHeight;
-            ReleaseDC(IntPtr.Zero, screenDc);
-
-            int dia = Math.Max((int)(widt.X * ScreenScalingFactor), 2);
-            g.FillEllipse(cbrush, 64 - dia / 2, 64 - dia / 2, dia, dia);
-            if (dia <= 5)
+            DrawingAttributes attributes = IC.DefaultDrawingAttributes;
+            Point width = new Point(Root.EraserMode ? 60 : (int)attributes.Width, 0);
+            IC.Renderer.InkSpaceToPixel(Root.FormDisplay.gOneStrokeCanvus, ref width);
+            int diameter = Math.Max(width.X, 2);
+            using (var bitmap = (Bitmap)Properties.Resources._null.Clone())
+            using (var graphics = Graphics.FromImage(bitmap))
+            using (var brush = new SolidBrush(Root.EraserMode ? Color.Black : attributes.Color))
             {
-                Pen cpen = new Pen(Color.FromArgb(50, 128, 128, 128), 2);
-                dia += 6;
-                g.DrawEllipse(cpen, 64 - dia / 2, 64 - dia / 2, dia, dia);
+                graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                int x = bitmap.Width / 2, y = bitmap.Height / 2;
+                graphics.FillEllipse(brush, x - diameter / 2, y - diameter / 2, diameter, diameter);
+                if (diameter <= 5)
+                {
+                    using (var border = new Pen(Color.FromArgb(50, 128, 128, 128), 2))
+                    {
+                        diameter += 6;
+                        graphics.DrawEllipse(border, x - diameter / 2, y - diameter / 2, diameter, diameter);
+                    }
+                }
+                System.Windows.Forms.Cursor previous = IC.Cursor;
+                IC.Cursor = CreateCursorFromBitmap(bitmap);
+                if (Equals(previous?.Tag, 2))
+                    previous.Dispose();
             }
-            try
-            {
-                if (IC.Cursor?.Tag != null && (int)IC.Cursor?.Tag == 2)
-                    IC.Cursor?.Dispose();
-            }
-            catch { }
-            IC.Cursor = new System.Windows.Forms.Cursor(bitmaptip.GetHicon());
-            IC.Cursor.Tag = 2;
-            System.Windows.Forms.Cursor.Position = new Point(System.Windows.Forms.Cursor.Position.X, System.Windows.Forms.Cursor.Position.Y);
         }
 
         short LastESCStatus = 0;

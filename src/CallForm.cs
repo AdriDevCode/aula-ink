@@ -22,7 +22,15 @@ namespace gInk
         {
             InitializeComponent();
             Root = r;
-            backImg = FormCollection.getImgFromDiskOrRes("FloatingCall");
+            string customIcon = Path.Combine(Program.RunningFolder, "FloatingCall.png");
+            if (File.Exists(customIcon))
+                backImg = FormCollection.getImgFromDiskOrRes("FloatingCall");
+            else
+            {
+                using (var icon = gInk.Root.LoadAulaIcon(new Size(96, 96)))
+                    backImg = icon.ToBitmap();
+            }
+            Text = "Abrir Aula Ink";
         }
 
         private void timer1_Tick(object sender, EventArgs e)

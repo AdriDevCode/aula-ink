@@ -10,6 +10,7 @@
     <RootNamespace>gInk</RootNamespace>
     <AssemblyName>AulaInk</AssemblyName>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <FileAlignment>512</FileAlignment>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <TargetFrameworkProfile>
@@ -41,7 +42,7 @@
     <Prefer32Bit>false</Prefer32Bit>
   </PropertyGroup>
   <PropertyGroup>
-    <ApplicationIcon>icon_red.ico</ApplicationIcon>
+    <ApplicationIcon>AulaInk.ico</ApplicationIcon>
   </PropertyGroup>
   <PropertyGroup />
   <PropertyGroup />
@@ -110,6 +111,7 @@
     <Compile Include="BuildTimestamp.cs" />
     <Compile Include="ClassroomPalette.cs" />
     <Compile Include="ClassroomToolbar.cs" />
+    <Compile Include="FormDisplay.LiveInk.cs" />
     <Compile Include="ClassroomButton.cs" />
     <Compile Include="FormCollection.Classroom.cs" />
     <Compile Include="CallForm.cs">
@@ -458,6 +460,9 @@
     <None Include="tool_rect.png" />
     <None Include="tool_oval.png" />
     <Content Include="icon_red.ico" />
+    <EmbeddedResource Include="AulaInk.ico">
+      <LogicalName>AulaInk.Icon</LogicalName>
+    </EmbeddedResource>
     <None Include="icon_white.ico" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

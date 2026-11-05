@@ -48,18 +48,23 @@ namespace gInk
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            // Each button paints its entire own surface. Repainting the parent from
-            // transparent child controls can reuse stale pixels at scaled DPI.
-            g.Clear(BackColor);
+            // Paint the same glass as the parent in local coordinates. WinForms
+            // transparency would repaint the parent and could leave stale pixels.
+            if (Parent is ClassroomToolbar toolbar)
+                toolbar.PaintButtonBackground(g, this);
+            else
+                g.Clear(BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             int padding = Math.Max(4, Height / 6);
             if (selected || hovered || pressed)
             {
                 using (var path = Rounded(new Rectangle(1, 1, Width - 3, Height - 3), padding + 2))
-                using (var fill = new SolidBrush(pressed ? Color.FromArgb(65, 140, 194) :
-                    selected ? Color.FromArgb(49, 89, 117) : Color.FromArgb(53, 68, 85)))
-                using (var edge = new Pen(selected ? Color.FromArgb(111, 182, 223) : Color.FromArgb(78, 101, 120)))
+                using (var fill = new LinearGradientBrush(ClientRectangle,
+                    pressed ? Color.FromArgb(83, 153, 194) : selected ? Color.FromArgb(72, 122, 155) : Color.FromArgb(68, 88, 109),
+                    selected ? Color.FromArgb(36, 66, 94) : Color.FromArgb(38, 53, 73),
+                    LinearGradientMode.Vertical))
+                using (var edge = new Pen(selected ? Color.FromArgb(151, 211, 240) : Color.FromArgb(94, 123, 144)))
                 {
                     g.FillPath(fill, path);
                     g.DrawPath(edge, path);

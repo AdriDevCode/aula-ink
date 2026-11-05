@@ -1,7 +1,7 @@
-Aula Ink 0.1.0 · Pizarra portable para Windows x64
+Aula Ink 0.1.1 · Pizarra portable para Windows x64
 
 Abre AulaInk.exe desde la carpeta extraída. Mantén junto al ejecutable los
-archivos y la carpeta lang. La pizarra aparece al iniciar.
+archivos y la carpeta lang. La barra se abre en modo Escritorio.
 
 • Escritorio dibuja sobre las ventanas abiertas. Cursor deja pasar los clics
   a la aplicación de debajo. Lápiz recupera la escritura.

@@ -70,6 +70,7 @@ namespace gInk
 		public FormDisplay(Root root)
 		{
             Root = root;
+            previewCallback = ProcessQueuedPreview;
 
             ColorMatrix cm = new ColorMatrix();
             cm.Matrix00 = 1f; cm.Matrix11 = 1f; cm.Matrix22 = 1f;
@@ -82,13 +83,11 @@ namespace gInk
             iaSubToolsTransparency.SetColorMatrix(cm);
 
             InitializeComponent();
-
-            Initialize();
 		}
 
-        public void Initialize() 
-        /// part of the Constructor to be called everytime the window is displayed at startInking
+        public void Initialize()
         {
+            ReleaseCanvasResources();
             if (Root.WindowRect.Width <= 0 || Root.WindowRect.Height <= 0)
             {
                 this.Left = SystemInformation.VirtualScreen.Left;
@@ -107,10 +106,12 @@ namespace gInk
             Bitmap InitCanvus = new Bitmap(this.Width, this.Height);
             Bitmap Init2Canvus = new Bitmap(this.Width, this.Height);
             Canvus = InitCanvus.GetHbitmap(Color.FromArgb(0));
-            OneStrokeCanvus = InitCanvus.GetHbitmap(Color.FromArgb(0));
+            using (var coordinateSurface = new Bitmap(1, 1))
+                OneStrokeCanvus = coordinateSurface.GetHbitmap(Color.FromArgb(0));
             OutCanvus = Init2Canvus.GetHbitmap(Color.FromArgb(0));
 
             IntPtr screenDc = GetDC(IntPtr.Zero);
+            SetFreehandCadence(GetDeviceCaps(screenDc, 116)); // VREFRESH
             canvusDc = CreateCompatibleDC(screenDc);
             SelectObject(canvusDc, Canvus);
             onestrokeDc = CreateCompatibleDC(screenDc);
@@ -147,10 +148,6 @@ namespace gInk
             Init2Canvus.Dispose();
             //this.DoubleBuffered = true;
 
-            int gpheight = (int)(Screen.PrimaryScreen.Bounds.Height * Root.ToolbarHeight);
-            gpButtonsImage = new Bitmap(2000, 2000, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-            gpPenWidthImage = new Bitmap(200, 200, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-            gpSubToolsImage = new Bitmap(500, 500, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             TransparentBrush = new SolidBrush(Color.Transparent);
             SemiTransparentBrush = new SolidBrush(Color.FromArgb(120, 255, 255, 255));
 
@@ -299,8 +296,10 @@ namespace gInk
 			if (left + width > gpbl + fullwidth)
 				drawwidth = gpbl + fullwidth - left;
 
-            if (redrawbuttons && Root.FormCollection.gpButtons.Width>0 && Root.FormCollection.gpButtons.Height>0)
-                Root.FormCollection.gpButtons.DrawToBitmap(gpButtonsImage, new Rectangle(0, 0, Root.FormCollection.gpButtonsWidth, Root.FormCollection.gpButtonsHeight));
+            if (EnsureToolbarBitmap(ref gpButtonsImage, fullwidth, Root.FormCollection.gpButtonsHeight))
+                redrawbuttons = true;
+            if (redrawbuttons && width > 0 && height > 0)
+                Root.FormCollection.gpButtons.DrawToBitmap(gpButtonsImage, new Rectangle(0, 0, fullwidth, Root.FormCollection.gpButtonsHeight));
 
             if (exiting)
 			{
@@ -326,7 +325,7 @@ namespace gInk
 				height = Root.FormCollection.gpPenWidth.Height;
 				left = Root.FormCollection.gpPenWidth.Left;
 				width = Root.FormCollection.gpPenWidth.Width;
-				if (redrawbuttons)
+				if (EnsureToolbarBitmap(ref gpPenWidthImage, width, height) || redrawbuttons)
 					Root.FormCollection.gpPenWidth.DrawToBitmap(gpPenWidthImage, new Rectangle(0, 0, width, height));
 
                 g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
@@ -340,7 +339,7 @@ namespace gInk
                 height = Root.FormCollection.gpSubTools.Height;
                 left = Root.FormCollection.gpSubTools.Left;
                 width = Root.FormCollection.gpSubTools.Width;
-                if (redrawbuttons)
+                if (EnsureToolbarBitmap(ref gpSubToolsImage, width, height) || redrawbuttons)
                     Root.FormCollection.gpSubTools.DrawToBitmap(gpSubToolsImage, new Rectangle(0, 0, width, height));
 
                 g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
@@ -1182,6 +1181,7 @@ namespace gInk
             //#define SRCCOPY             (DWORD)0x00CC0020 /* dest = source                   */
             if (!prepared)
             {
+                ResetFreehandPreview();
                 BitBlt(OutcanvusDc, 0, 0, this.Width, this.Height, canvusDc, 0, 0, 0x00CC0020);
                 if (Root.LassoMode && Root.FormCollection.IC.Ink.Strokes.Count>0 
                     && Root.FormCollection.IC.Ink.Strokes[Root.FormCollection.IC.Ink.Strokes.Count - 1].ExtendedProperties.Contains(Root.ISLASSO_GUID))
@@ -1387,11 +1387,14 @@ namespace gInk
 
 			else if (Root.UponButtonsUpdate > 0)
 			{
-				if ((Root.UponButtonsUpdate & 0x2) > 0)
-					DrawButtons(true, (Root.UponButtonsUpdate & 0x4) > 0);
-				else if ((Root.UponButtonsUpdate & 0x1) > 0)
-					DrawButtons(false, (Root.UponButtonsUpdate & 0x4) > 0);
-				UpdateFormDisplay(true);
+                if (Root.LegacyToolbar)
+                {
+                    if ((Root.UponButtonsUpdate & 0x2) > 0)
+                        DrawButtons(true, (Root.UponButtonsUpdate & 0x4) > 0);
+                    else if ((Root.UponButtonsUpdate & 0x1) > 0)
+                        DrawButtons(false, (Root.UponButtonsUpdate & 0x4) > 0);
+                    UpdateFormDisplay(true);
+                }
 				Root.UponButtonsUpdate = 0;
 			}
 
@@ -1457,6 +1460,9 @@ namespace gInk
 
             if (Root.FingerInAction)
             {
+                if (TryRenderFreehandPreview())
+                    return;
+
                 if (Root.FormCollection.IC.Ink.Strokes.Count > 0)
                 {                    
                     Stroke stroke = Root.FormCollection.IC.Ink.Strokes[Root.FormCollection.IC.Ink.Strokes.Count - 1];
@@ -1516,34 +1522,48 @@ namespace gInk
         }
 
         private void FormDisplay_FormClosed(object sender, FormClosedEventArgs e)
-		{
-			DeleteObject(Canvus);
-            DeleteObject(OutCanvus);
-            DeleteObject(OneStrokeCanvus);
-            //DeleteObject(BlankCanvus);
-            DeleteDC(canvusDc);
-            DeleteDC(OutcanvusDc);
-            DeleteDC(onestrokeDc);
-            if (gpButtonsImage != null)
-                gpButtonsImage.Dispose();
-            if (gpPenWidthImage != null)
-                gpPenWidthImage.Dispose();
-            if (gpSubToolsImage != null)
-                gpSubToolsImage.Dispose();
-            if (TransparentBrush != null)
-                TransparentBrush.Dispose();
-            if (SemiTransparentBrush != null)
-                SemiTransparentBrush.Dispose();
+        {
+            ReleaseCanvasResources();
+        }
 
-            if (Root.AutoScroll)
-			{
-				DeleteObject(hScreenBitmap);
-				DeleteDC(memscreenDc);
-			}
-		}
+        private void ReleaseCanvasResources()
+        {
+            ResetFreehandPreview();
+            gCanvus?.Dispose();
+            gOutCanvus?.Dispose();
+            gOneStrokeCanvus?.Dispose();
+            gCanvus = gOutCanvus = gOneStrokeCanvus = null;
+            ReleaseBitmapDc(ref canvusDc, ref Canvus);
+            ReleaseBitmapDc(ref OutcanvusDc, ref OutCanvus);
+            ReleaseBitmapDc(ref onestrokeDc, ref OneStrokeCanvus);
+            ReleaseBitmapDc(ref memscreenDc, ref hScreenBitmap);
+            screenbits = lastscreenbits = null;
+            gpButtonsImage?.Dispose();
+            gpPenWidthImage?.Dispose();
+            gpSubToolsImage?.Dispose();
+            gpButtonsImage = gpPenWidthImage = gpSubToolsImage = null;
+            TransparentBrush?.Dispose();
+            SemiTransparentBrush?.Dispose();
+            TransparentBrush = SemiTransparentBrush = null;
+        }
 
+        private static void ReleaseBitmapDc(ref IntPtr dc, ref IntPtr bitmap)
+        {
+            if (dc != IntPtr.Zero) DeleteDC(dc);
+            if (bitmap != IntPtr.Zero) DeleteObject(bitmap);
+            dc = bitmap = IntPtr.Zero;
+        }
 
-
+        private static bool EnsureToolbarBitmap(ref Bitmap bitmap, int width, int height)
+        {
+            width = Math.Max(1, width);
+            height = Math.Max(1, height);
+            if (bitmap != null && bitmap.Width == width && bitmap.Height == height)
+                return false;
+            bitmap?.Dispose();
+            bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+            return true;
+        }
 
         public bool HasFocus()
         {

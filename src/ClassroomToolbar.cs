@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace gInk
@@ -34,6 +35,10 @@ namespace gInk
         private Font barFont;
         private readonly Font menuFont = new Font("Segoe UI", 9.5f);
         private static readonly int[] Widths = { 2, 4, 6, 9, 13 };
+        private static readonly int[] ShapeTools =
+        {
+            Tools.Line, Tools.Poly, Tools.Rect, Tools.Oval, Tools.StartArrow, Tools.EndArrow, Tools.NumberTag
+        };
 
         private FormCollection Canvas => root.FormCollection;
 
@@ -50,6 +55,8 @@ namespace gInk
             AutoScaleMode = AutoScaleMode.None;
             StartPosition = FormStartPosition.Manual;
             BackColor = Color.FromArgb(26, 37, 52);
+            Opacity = .94;
+            Icon = root.trayIcon.Icon;
             tips = new ToolTip { InitialDelay = 480, ReshowDelay = 130, AutoPopDelay = 7000, ShowAlways = true };
 
             modes = new[]
@@ -86,7 +93,7 @@ namespace gInk
                 dragging = false;
                 grip.Capture = false;
                 positionChosen = true;
-                KeepOnScreen();
+                LayoutBar();
             };
             grip.MouseCaptureChanged += (sender, args) => { if (!grip.Capture) dragging = false; };
 
@@ -185,20 +192,32 @@ namespace gInk
             LayoutBar();
         }
 
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            e.Cancel = true;
+            base.OnDpiChanged(e);
+            if (!dragging && IsHandleCreated && Visible)
+                BeginInvoke(new Action(LayoutBar));
+        }
+
         private void LayoutBar()
         {
             var display = positionChosen ? Screen.FromRectangle(Bounds) : Screen.FromPoint(Cursor.Position);
             Rectangle work = display.WorkingArea;
-            Point anchor = positionChosen ? new Point(Right, Bottom) : new Point(work.Right - Px(16), work.Bottom - Px(16));
-            float dpiScale = DeviceDpi / 96f;
+            if (!IsHandleCreated)
+                Location = new Point(work.Left + work.Width / 2, work.Top + work.Height / 2);
+            uint dpi = GetDpiForWindow(Handle);
+            float dpiScale = (dpi > 0 ? (int)dpi : DeviceDpi) / 96f;
             if (barFont == null || scale != dpiScale)
             {
                 scale = dpiScale;
                 Font previousFont = barFont;
-                barFont = new Font("Segoe UI", Px(12), FontStyle.Regular, GraphicsUnit.Pixel);
+                barFont = new Font("Segoe UI", Px(12.5f), FontStyle.Regular, GraphicsUnit.Pixel);
                 Font = barFont;
                 previousFont?.Dispose();
             }
+            Point anchor = positionChosen ? new Point(Right, Bottom) :
+                new Point(work.Right - Px(16), work.Bottom - Px(16));
             bool compact = work.Width < Px(852);
             foreach (var button in modes.Concat(swatches).Concat(actions))
                 button.Visible = !collapsed;
@@ -315,7 +334,35 @@ namespace gInk
                 Math.Max(work.Top, Math.Min(Top, work.Bottom - Height)));
         }
 
-        private int Px(int logical) => (int)Math.Round(logical * scale);
+        private int Px(float logical) => (int)Math.Round(logical * scale);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr window);
+
+        private static LinearGradientBrush GlassFill(Rectangle bounds)
+        {
+            var brush = new LinearGradientBrush(bounds, Color.Empty, Color.Empty, LinearGradientMode.Vertical);
+            brush.InterpolationColors = new ColorBlend
+            {
+                Colors = new[] { Color.FromArgb(52, 74, 91), Color.FromArgb(38, 53, 70),
+                    Color.FromArgb(27, 42, 59), Color.FromArgb(19, 29, 44) },
+                Positions = new[] { 0f, .29f, .47f, 1f }
+            };
+            return brush;
+        }
+
+        internal void PaintButtonBackground(Graphics graphics, Control control)
+        {
+            Rectangle panel = !topBar.IsEmpty && topBar.Contains(control.Bounds) ? topBar : bottomBar;
+            if (panel.IsEmpty)
+            {
+                graphics.Clear(BackColor);
+                return;
+            }
+            panel.Offset(-control.Left, -control.Top);
+            using (var glass = GlassFill(panel))
+                graphics.FillRectangle(glass, control.ClientRectangle);
+        }
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
@@ -325,8 +372,10 @@ namespace gInk
                 if (rect.Width <= 1) continue;
                 Rectangle border = new Rectangle(rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
                 using (var path = ClassroomButton.Rounded(border, Px(12)))
-                using (var glass = new LinearGradientBrush(rect, Color.FromArgb(49, 67, 84), Color.FromArgb(20, 30, 44), 85f))
-                using (var edge = new Pen(Color.FromArgb(92, 121, 143)))
+                using (var glass = GlassFill(rect))
+                using (var edgeColor = new LinearGradientBrush(rect, Color.FromArgb(146, 190, 208),
+                    Color.FromArgb(62, 94, 119), LinearGradientMode.Vertical))
+                using (var edge = new Pen(edgeColor, Math.Max(1, scale * .75f)))
                 {
                     e.Graphics.FillPath(glass, path);
                     e.Graphics.DrawPath(edge, path);
@@ -354,17 +403,19 @@ namespace gInk
             modes[0].SelectedState = Canvas.ClassroomMode == ClassroomSurface.Desktop;
             modes[1].SelectedState = Canvas.ClassroomMode == ClassroomSurface.Dark;
             modes[2].SelectedState = Canvas.ClassroomMode == ClassroomSurface.White;
+            bool highlighter = Canvas.ClassroomHighlighter;
+            int selectedSlot = root.CurrentPen >= 0 ? Canvas.ClassroomSlot : -1;
             for (int i = 0; i < swatches.Length; i++)
             {
-                var color = ClassroomPalette.InkColor(Canvas.ClassroomMode, i, Canvas.ClassroomHighlighter);
+                var color = ClassroomPalette.InkColor(Canvas.ClassroomMode, i, highlighter);
                 if (color != swatches[i].Swatch) { swatches[i].Swatch = color; swatches[i].Invalidate(); }
-                swatches[i].SelectedState = root.CurrentPen >= 0 && i == Canvas.ClassroomSlot;
+                swatches[i].SelectedState = i == selectedSlot;
             }
             actions[0].SelectedState = root.PointerMode;
-            actions[1].SelectedState = root.CurrentPen >= 0 && root.ToolSelected == Tools.Hand && !Canvas.ClassroomHighlighter;
-            actions[2].SelectedState = Canvas.ClassroomHighlighter;
+            actions[1].SelectedState = root.CurrentPen >= 0 && root.ToolSelected == Tools.Hand && !highlighter;
+            actions[2].SelectedState = highlighter;
             actions[3].SelectedState = root.EraserMode;
-            actions[4].SelectedState = root.CurrentPen >= 0 && new[] { Tools.Line, Tools.Poly, Tools.Rect, Tools.Oval, Tools.StartArrow, Tools.EndArrow, Tools.NumberTag }.Contains(root.ToolSelected);
+            actions[4].SelectedState = root.CurrentPen >= 0 && Array.IndexOf(ShapeTools, root.ToolSelected) >= 0;
             actions[5].SelectedState = root.CurrentPen >= 0 && (root.ToolSelected == Tools.txtLeftAligned || root.ToolSelected == Tools.txtRightAligned);
             string widthLabel = Canvas.ClassroomWidth + " px";
             if (width.Text != widthLabel)

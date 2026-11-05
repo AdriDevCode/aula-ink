@@ -144,7 +144,7 @@ namespace gInk
     public class Root
     {
         public ClassroomToolbar ClassroomBar { get; private set; }
-        internal ClassroomSurface Surface = ClassroomSurface.Dark;
+        internal ClassroomSurface Surface = ClassroomSurface.Desktop;
         internal bool LegacyToolbar { get; private set; }
 
         internal void UseLegacyToolbar(bool legacy)
@@ -1110,9 +1110,17 @@ namespace gInk
 				if (File.Exists("icon_red.ico"))
 					trayIcon.Icon = new Icon("icon_red.ico");
 				else
-					trayIcon.Icon = global::gInk.Properties.Resources.icon_red;
+                {
+                    trayIcon.Icon = LoadAulaIcon(SystemInformation.SmallIconSize);
+                }
 			}
 		}
+
+        internal static Icon LoadAulaIcon(Size size)
+        {
+            using (var icon = typeof(Root).Assembly.GetManifestResourceStream("AulaInk.Icon"))
+                return new Icon(icon, size);
+        }
 
         private int GetPenNumber(string sName)
         {

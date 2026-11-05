@@ -24,6 +24,11 @@ try {
     $dark = [Enum]::Parse($mode, 'Dark')
     $white = [Enum]::Parse($mode, 'White')
     $desk = [Enum]::Parse($mode, 'Desktop')
+    if ($assembly.GetName().Version -ge [Version]'0.1.1.0') {
+        Assert ($collection.ClassroomMode -eq $desk) 'First launch did not start in Desktop mode.'
+        Assert ($root.ClassroomBar.Opacity -lt 1 -and $root.ClassroomBar.Opacity -ge .9) 'The glass opacity is out of bounds.'
+        Assert ($null -ne $assembly.GetManifestResourceInfo('AulaInk.Icon')) 'The new application icon is missing.'
+    }
     $collection.SetClassroomSurface($dark)
     $collection.UseClassroomPen(0, $false)
     $metrics = New-Object Microsoft.Ink.TabletPropertyMetrics
