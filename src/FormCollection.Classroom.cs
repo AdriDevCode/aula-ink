@@ -67,7 +67,14 @@ namespace gInk
                 pen = 0;
 
             int tool = Root.ToolSelected, fill = Root.FilledSelected;
-            SelectPen(pen);
+            // Already writing with this pen: only the ink changes. Skipping SelectPen/SelectTool avoids
+            // reloading the hidden ppInk buttons and a full-screen redraw (about 40 ms measured at
+            // 2560 × 1600), which delayed the first stroke after a color click.
+            bool quick = Root.CurrentPen == pen && !Root.PointerMode && !Root.EraserMode && !Root.LassoMode &&
+                         !Root.PanMode && !Root.ColorPickerMode && StrokesSelection.Count == 0 && InprogressSelection == null &&
+                         (keepTool || (tool == Tools.Hand && fill == Filling.Empty));
+            if (!quick)
+                SelectPen(pen);
             var attributes = IC.DefaultDrawingAttributes;
             foreach (var id in new[] { Root.FADING_PEN, Root.DASHED_LINE_GUID })
                 if (attributes.ExtendedProperties.Contains(id))
@@ -89,7 +96,7 @@ namespace gInk
                 classroomSlot = slot;
                 pencilCustomColor = customColor;
             }
-            if (keepTool)
+            if (keepTool || quick)
             {
                 Root.ToolSelected = tool;
                 Root.FilledSelected = fill;

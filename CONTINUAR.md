@@ -4,8 +4,8 @@ Aula Ink es una pizarra portable de **AdriDev** para clases. En Escritorio anota
 
 ## Punto de partida
 
-- **Entrega local 0.1.4 del 5 de noviembre de 2026.** Ejecutable en `release/AulaInk-0.1.4-x64/AulaInk.exe` y ZIP en `release/AulaInk-0.1.4-x64.zip`. Si faltan en otro equipo, genera ambos con el script de compilación.
-- **Rama `aula-ink`.** La entrega 0.1.4 (borrador nuevo, Borrar todo, barra animada y arreglos de herramientas) va sobre los cambios de `30fdd73` y `7f6bbee`. `origin` corresponde a ppInk. Aula Ink conserva la [licencia MIT](license.txt) y los créditos de ppInk y gInk. Los cambios propios llevan el crédito de AdriDev.
+- **Entrega local 0.1.5 del 5 de noviembre de 2026.** Ejecutable en `release/AulaInk-0.1.5-x64/AulaInk.exe` y ZIP en `release/AulaInk-0.1.5-x64.zip`. El acceso directo «Aula Ink» del escritorio del autor apunta a ese ejecutable. Si faltan en otro equipo, genera ambos con el script de compilación.
+- **Rama `aula-ink`.** Las entregas 0.1.4 (borrador nuevo, Borrar todo, barra animada y arreglos de herramientas) y 0.1.5 (arranque en Cursor, color sin retraso, suavizado del ratón) van sobre los cambios de `30fdd73` y `7f6bbee`. `origin` corresponde a ppInk. Aula Ink conserva la [licencia MIT](license.txt) y los créditos de ppInk y gInk. Los cambios propios llevan el crédito de AdriDev.
 - **Uso en clase.** La [guía portable](ABRIR-AULA-INK.txt) se incluye en el ZIP. El [README](readme.md) es el índice público del repositorio.
 - **Entradas para agentes.** Codex y OpenCode tienen [AGENTS.md](AGENTS.md). Claude Code accede a las mismas instrucciones mediante [CLAUDE.md](CLAUDE.md). Desde otro agente, abre la raíz de Aula Ink y lee esta guía. [Reglas de OpenCode](https://opencode.ai/docs/rules/) · [Importaciones en Claude Code](https://code.claude.com/docs/en/memory#share-one-file-with-other-coding-tools)
 
@@ -17,7 +17,7 @@ Ejecuta desde la raíz de Aula Ink en PowerShell. Si ya usas una copia de esta v
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build-AulaInk.ps1
-$exe = (Resolve-Path -LiteralPath '.\release\AulaInk-0.1.4-x64\AulaInk.exe').Path
+$exe = (Resolve-Path -LiteralPath '.\release\AulaInk-0.1.5-x64\AulaInk.exe').Path
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Smoke-AulaInk.ps1 -Executable $exe
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Classroom-AulaInk.ps1 -Executable $exe
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Measure-AulaInk.ps1 -Executable $exe -RequireNative
@@ -56,6 +56,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Measure-Aul
 
 ## Evidencia de la entrega y pruebas pendientes
 
+- **0.1.5.** Cambios pedidos por el autor:
+  - **Arranque en Cursor.** `Root.StartInPointer`; al volver de Configuración o de una captura en modo ventana se conserva el estado (`resumeClassroomState`). Con Cursor activo no se llama a `SetForegroundWindow`, así PowerPoint conserva el teclado.
+  - **Color sin retraso.** Si ya se escribe con el mismo lápiz, `ApplyClassroomPen` solo cambia la tinta: no pasa por `SelectPen`/`SelectTool` ni pide un redibujo completo. Medido a 2560 × 1600: de unos 28 ms más un redibujo de unos 13 ms a 1–2 ms y ningún redibujo.
+  - **Suavizado del ratón** ([FormCollection.Smoothing.cs](src/FormCollection.Smoothing.cs)). Solo actúa en trazos a mano con ratón o dedo; el lápiz digital y las formas no se tocan. Promedia por longitud de arco en dos pasadas, fija los extremos y no cruza esquinas de más de 60° medidas en dos radios. La vista en vivo dibuja la misma versión suavizada (`PreviewStroke`), así el trazo no salta al soltar. Niveles en el menú del grosor (radios de 5, 8 y 12 px; Normal por defecto). Con ratón real inyectado, el temblor medio bajó de 1,25 px a 0,52 (Normal) y 0,41 (Fuerte), y las esquinas de un rectángulo y de una «W» de 24 px quedaron a 0 px.
+  - **Sin guardar.** El nivel de suavizado y el tamaño del borrador duran mientras Aula Ink está abierto; no se guardan en el INI.
 - **0.1.4.** Cambios:
   - **Borrador nuevo.** Círculo visible, barrido continuo, goma parcial o trazo completo y cuatro tamaños. Cada pasada es un paso de deshacer.
   - **Barra.** Lleva papelera «Borrar todo» con un aviso que permite deshacer, Rehacer al lado de Deshacer, separadores y chevrones en los botones con opciones. Los menús tienen iconos y las animaciones son suaves (hover, selección, pulsación y plegado).

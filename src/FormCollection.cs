@@ -2619,6 +2619,7 @@ namespace gInk
                         if (e.Stroke.GetPoint(0).Equals(e.Stroke.GetPoint(2)))
                             st.SetPoint(0, e.Stroke.GetPoint(1));
                 } catch { }
+                SmoothFinishedStroke(st); // mouse / touch only, corners kept
                 setStrokeProperties(ref st, Root.FilledSelected);
                 if (st.ExtendedProperties.Contains(Root.FADING_PEN))
                     FadingList.Add(st);
@@ -3039,6 +3040,7 @@ namespace gInk
                 BeginEraseGesture(down);
                 return;
             }
+            BeginSmoothingDecision(e);
             if (e.Cursor.Inverted)
             {
                 Console.WriteLine("!!!del");

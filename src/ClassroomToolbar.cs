@@ -642,6 +642,14 @@ namespace gInk
                 Header(menu, "Grosor del trazo");
                 foreach (int value in Widths)
                     Entry(menu, value + " px", () => Canvas.SetClassroomWidth(value), LineImage(value)).Checked = value == Canvas.ClassroomWidth;
+                menu.Items.Add(new ToolStripSeparator());
+                Header(menu, "Suavizado con ratón");
+                string[] levels = { "Sin suavizar", "Suave", "Normal", "Fuerte" };
+                for (int level = 0; level < levels.Length; level++)
+                {
+                    int value = level;
+                    Entry(menu, levels[level], () => root.MouseSmoothing = value, WaveImage(level)).Checked = root.MouseSmoothing == level;
+                }
             });
         }
 
@@ -789,6 +797,22 @@ namespace gInk
                 float w = Math.Max(1.2f, Math.Min(size * .7f, thickness * scale));
                 using (var pen = new Pen(ClassroomButton.TextColor, w) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                     g.DrawLine(pen, w / 2 + 1, size / 2f, size - w / 2 - 1, size / 2f);
+            });
+
+        /// <summary>A wavy line that gets calmer with each smoothing level.</summary>
+        private Bitmap WaveImage(int level) =>
+            CachedImage("w:" + level, (g, size) =>
+            {
+                float amplitude = size * (.22f - level * .065f), mid = size / 2f;
+                var points = new PointF[13];
+                for (int i = 0; i < points.Length; i++)
+                {
+                    float x = 1.5f + (size - 3f) * i / (points.Length - 1);
+                    float jitter = level == 0 ? (i % 2 == 0 ? 1 : -1) * amplitude : (float)Math.Sin(i * .9) * amplitude;
+                    points[i] = new PointF(x, mid + jitter);
+                }
+                using (var pen = new Pen(ClassroomButton.TextColor, Math.Max(1.2f, scale)) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawLines(pen, points);
             });
 
         private Bitmap DotImage(int eraserSize) =>

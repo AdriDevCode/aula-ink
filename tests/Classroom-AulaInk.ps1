@@ -53,7 +53,33 @@ try {
         [void](Call $canvas 'EndEraseGesture')
     }
 
+    Assert ($root.PointerMode) 'Aula Ink did not open in Cursor mode.'
     Assert ($root.TextDlgHiddenOpacity -eq 1.0) 'The text dialog is still configured as invisible.'
+
+    # Changing color while writing must not trigger a full-screen redraw or a slow pen switch.
+    [void](Call $canvas 'RestoreClassroomPen' @($false))
+    $root.UponAllDrawingUpdate = $false
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $canvas.UseClassroomPen(1, $false)
+    $colorMs = $watch.Elapsed.TotalMilliseconds
+    Assert (!$root.UponAllDrawingUpdate) 'Changing color while writing asked for a full redraw.'
+    Assert ($colorMs -lt 15) "Changing color took $([Math]::Round($colorMs,1)) ms."
+
+    # Mouse smoothing: trembling straight line gets calmer, corners of a hand-drawn box stay.
+    $noisy = for ($i = 0; $i -le 200; $i++) { [Drawing.Point]::new($i * 40, 5000 + (($i * 7919) % 5 - 2) * 25) }
+    $calm = [gInk.FormCollection]::SmoothPoints([Drawing.Point[]]$noisy, 200.0)
+    $before = ($noisy | % { [Math]::Abs($_.Y - 5000) } | Measure-Object -Average).Average
+    $after = ($calm | % { [Math]::Abs($_.Y - 5000) } | Measure-Object -Average).Average
+    Assert ($after -lt $before * .6) "Smoothing barely reduced the tremble ($before -> $after)."
+    $box = @()
+    foreach ($side in @(@(0,0,8000,0), @(8000,0,8000,6000), @(8000,6000,0,6000), @(0,6000,0,40))) {
+        for ($s = 0; $s -lt 80; $s++) { $box += [Drawing.Point]::new([int]($side[0] + ($side[2]-$side[0]) * $s / 80), [int]($side[1] + ($side[3]-$side[1]) * $s / 80)) }
+    }
+    $boxSmooth = [gInk.FormCollection]::SmoothPoints([Drawing.Point[]]$box, 200.0)
+    foreach ($corner in @([Drawing.Point]::new(8000,0), [Drawing.Point]::new(8000,6000), [Drawing.Point]::new(0,6000))) {
+        $nearest = ($boxSmooth | % { [Math]::Sqrt([Math]::Pow($_.X - $corner.X, 2) + [Math]::Pow($_.Y - $corner.Y, 2)) } | Measure-Object -Minimum).Minimum
+        Assert ($nearest -lt 30) "Smoothing rounded the corner $corner by $nearest ink units."
+    }
     Assert (!(Field $bar 'BlocksHotkeys')) 'The toolbar blocks the board shortcuts while idle.'
     foreach ($name in @('Rehacer', 'Borrar todo', 'Borrador')) {
         Assert ($null -ne $bar.Controls.Find($name, $true)[0]) "Missing toolbar button: $name"
@@ -144,7 +170,7 @@ try {
     [void](Call $canvas 'ClassroomPage' @($false))
     Assert ($canvas.PageIndex -eq 0 -and (Get-InkCount) -eq 1) 'The previous page was not reloaded.'
 
-    'PASS: partial and whole-stroke eraser, sweep between samples, eraser undo, Borrar todo with undo/redo, notice, visible text dialog, tool repeat guard, color keeps shape, Cursor round trip, per-page history'
+    'PASS: opens in Cursor, quick color change, mouse smoothing that keeps corners, partial and whole-stroke eraser, sweep between samples, eraser undo, Borrar todo with undo/redo, notice, visible text dialog, tool repeat guard, color keeps shape, Cursor round trip, per-page history'
 } finally {
     if ($root.FormCollection -and $root.FormCollection.Visible) { $root.StopInk() }
     $root.trayIcon.Dispose()

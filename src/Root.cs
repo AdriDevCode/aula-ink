@@ -177,6 +177,7 @@ namespace gInk
         internal void OpenClassroomOptions()
         {
             // The options dialog reads clip art and other state from the canvas.
+            resumeClassroomState = true;
             StopInk(keepCanvas: true);
             OnOptions(this, EventArgs.Empty);
         }
@@ -375,6 +376,11 @@ namespace gInk
         internal int EraserSize = 28;
         /// <summary>False: the eraser cuts freehand ink like a rubber. True: it removes whole objects.</summary>
         internal bool EraserWholeStroke = false;
+        /// <summary>Aula Ink opens in Cursor mode (clicks pass to the slides) instead of Lápiz.</summary>
+        internal bool StartInPointer = true;
+        private bool resumeClassroomState;
+        /// <summary>Smoothing of mouse and touch freehand ink: 0 off, 1 light, 2 normal, 3 strong.</summary>
+        internal int MouseSmoothing = 2;
 		public bool Docked = false;
 		public bool PointerMode = false;
         public bool IsDockedBeforePen = false;
@@ -693,6 +699,9 @@ namespace gInk
 
 		public void StartInk()
 		{
+            // Returning from Settings or a window-mode capture keeps the board as it was.
+            bool resume = resumeClassroomState || ResizeDrawingWindow;
+            resumeClassroomState = false;
             callForm?.Hide();
             
             if (FormCollection == null)
@@ -748,7 +757,12 @@ namespace gInk
             UndoDepth = 0;
             UndoP = 0;
 
-            SetForegroundWindow(FormCollection.Handle);
+            // Aula Ink opens in Cursor: the class keeps using PowerPoint or the browser until the
+            // teacher picks Lápiz, a color or a tool. It also leaves the keyboard focus where it was.
+            if (!LegacyToolbar && StartInPointer && !PointerMode && !resume)
+                FormCollection.ToggleClassroomPointer();
+            if (!PointerMode)
+                SetForegroundWindow(FormCollection.Handle);
         }
         public void StopInk() => StopInk(keepCanvas: false);
 

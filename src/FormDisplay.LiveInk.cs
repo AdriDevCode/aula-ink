@@ -127,7 +127,8 @@ namespace gInk
 
             BitBlt(OutcanvusDc, dirty.X, dirty.Y, dirty.Width, dirty.Height,
                 canvusDc, dirty.X, dirty.Y, 0x00CC0020);
-            DrawOneStroke(gOutCanvus, stroke, Root.FormCollection.IC.DefaultDrawingAttributes);
+            // Mouse and touch ink is shown already smoothed, exactly as it will stay.
+            DrawOneStroke(gOutCanvus, Root.FormCollection.PreviewStroke(stroke), Root.FormCollection.IC.DefaultDrawingAttributes);
 
             bool partial = PresentDirtyRegion(dirty);
             if (!partial)

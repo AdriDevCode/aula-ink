@@ -23,7 +23,7 @@ if (!$FrameworkRoot) {
     }
 }
 
-$version = '0.1.4'
+$version = '0.1.5'
 $release = Join-Path $repo 'release'
 $folder = Join-Path $release "AulaInk-$version-x64"
 [void](New-Item -ItemType Directory -Force $folder)

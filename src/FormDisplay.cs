@@ -1325,7 +1325,7 @@ namespace gInk
                     {
                         BitBlt(OutcanvusDc, 0, 0, this.Width, this.Height, canvusDc, 0, 0, 0x00CC0020);
                         //Root.FormCollection.IC.Renderer.Draw(gOutCanvus, stroke, Root.FormCollection.IC.DefaultDrawingAttributes);
-                        DrawOneStroke(gOutCanvus, stroke, Root.FormCollection.IC.DefaultDrawingAttributes);
+                        DrawOneStroke(gOutCanvus, Root.FormCollection.PreviewStroke(stroke), Root.FormCollection.IC.DefaultDrawingAttributes);
                     }
                     UpdateFormDisplay(true, (Root.ToolSelected == Tools.Hand) && (!Root.FormCollection.ZoomCapturing));
                     

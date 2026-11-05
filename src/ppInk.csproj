@@ -115,6 +115,7 @@
     <Compile Include="ClassroomButton.cs" />
     <Compile Include="FormCollection.Classroom.cs" />
     <Compile Include="FormCollection.Eraser.cs" />
+    <Compile Include="FormCollection.Smoothing.cs" />
     <Compile Include="ClassroomToast.cs" />
     <Compile Include="CallForm.cs">
       <SubType>Form</SubType>
