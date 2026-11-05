@@ -684,6 +684,7 @@ namespace gInk
 
 		public void StartInk()
 		{
+            callForm?.Hide();
             
             if (FormCollection == null)
                 FormCollection = new FormCollection(this);
@@ -725,7 +726,7 @@ namespace gInk
                 FormCollection.UseClassroomPen(0, false);
             }
             else if (!LegacyToolbar)
-                FormCollection.UseClassroomPen(FormCollection.ClassroomSlot, FormCollection.ClassroomHighlighter);
+                FormCollection.RestoreClassroomPen(FormCollection.ClassroomHighlighter);
             UseLegacyToolbar(LegacyToolbar);
             FormDisplay.ClearCanvus();
             FormDisplay.DrawStrokes();

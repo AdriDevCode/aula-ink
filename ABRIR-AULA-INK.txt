@@ -1,4 +1,4 @@
-Aula Ink 0.1.1 · Pizarra portable para Windows x64
+Aula Ink 0.1.2 · Pizarra portable para Windows x64
 
 Abre AulaInk.exe desde la carpeta extraída. Mantén junto al ejecutable los
 archivos y la carpeta lang. La barra se abre en modo Escritorio.
@@ -6,7 +6,8 @@ archivos y la carpeta lang. La barra se abre en modo Escritorio.
 • Escritorio dibuja sobre las ventanas abiertas. Cursor deja pasar los clics
   a la aplicación de debajo. Lápiz recupera la escritura.
 • Oscura y Blanca conservan la página y adaptan los colores de la paleta.
-• Elige tinta y grosor en la fila superior. Resaltar usa tinta translúcida.
+• Escritorio empieza con tinta negra. Toca un círculo para cambiar de color
+  o abre Color para escoger un tono personalizado. El control en px ajusta el grosor.
 • Formas contiene línea, flecha, rectángulo, elipse y más.
 • Más contiene páginas, capturas, archivos y herramientas avanzadas.
   Para capturar, arrastra una región y pulsa Esc si quieres cancelar.

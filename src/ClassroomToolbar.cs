@@ -17,6 +17,7 @@ namespace gInk
         private readonly ClassroomButton grip;
         private readonly ClassroomButton hide;
         private readonly ClassroomButton width;
+        private readonly ClassroomButton colorPicker;
         private readonly ClassroomButton restore;
         private readonly ClassroomButton orientation;
         private readonly Timer refresh;
@@ -35,6 +36,8 @@ namespace gInk
         private Font barFont;
         private readonly Font menuFont = new Font("Segoe UI", 9.5f);
         private static readonly int[] Widths = { 2, 4, 6, 9, 13 };
+        private static readonly int[] CompactActions = { 34, 62, 34, 75, 34, 34, 34, 62, 34 };
+        private static readonly int[] ModeWidths = { 89, 74, 70 };
         private static readonly int[] ShapeTools =
         {
             Tools.Line, Tools.Poly, Tools.Rect, Tools.Oval, Tools.StartArrow, Tools.EndArrow, Tools.NumberTag
@@ -67,6 +70,8 @@ namespace gInk
             };
             string[] colors = { "Tinta principal", "Azul", "Rojo", "Verde", "Ámbar" };
             swatches = colors.Select((name, index) => Button(name, "", "Usar " + name.ToLowerInvariant() + ".", () => PickColor(index))).ToArray();
+            colorPicker = Button("Color", "", "Abre el selector de color personalizado.", ShowColorPicker);
+            colorPicker.InlineSwatch = true;
             width = Button("Grosor", "", "Ajusta el ancho del trazo.", ShowWidths);
 
             grip = Button("Mover barra", "grip", "Arrastra para mover la barra.", null);
@@ -100,15 +105,16 @@ namespace gInk
             actions = new[]
             {
                 Button("Cursor", "cursor", "Vuelve al escritorio y deja pasar los clics a la aplicación de debajo.", CanvasAction(c => c.ToggleClassroomPointer())),
-                Button("Lápiz", "pen", "Dibuja a mano alzada con ratón o lápiz digital.", () => Canvas.UseClassroomPen(Canvas.PencilSlot, false)),
-                Button("Resaltar", "highlight", "Marca texto con tinta ancha y translúcida.", () => Canvas.UseClassroomPen(Canvas.HighlightSlot, true)),
-                Button("Borrador", "eraser", "Toca o recorre un trazo para quitarlo.", () => Canvas.SelectPen(-1)),
+                Button("Lápiz", "pen", "Dibuja a mano alzada con ratón o lápiz digital.", () => Canvas.RestoreClassroomPen(false)),
+                Button("Resaltar", "highlight", "Marca texto con tinta ancha y translúcida.", () => Canvas.RestoreClassroomPen(true)),
+                Button("Borrar", "eraser", "Toca o recorre un trazo para quitarlo.", () => Canvas.SelectPen(-1)),
                 Button("Formas", "shapes", "Línea, flecha, rectángulo, elipse y numeración.", ShowShapes),
                 Button("Texto", "text", "Haz clic en la pizarra para insertar texto.", () => Canvas.SelectClassroomTool(Tools.txtLeftAligned)),
                 Button("Deshacer", "undo", "Revierte la última edición de la página.", CanvasAction(c => c.ClassroomUndo())),
                 Button("Más", "more", "Páginas, capturas, archivos, ajustes y herramientas avanzadas.", ShowMore),
                 Button("Ayuda", "help", "Consulta qué hace cada herramienta y sus atajos.", ShowHelp)
             };
+            actions[3].Name = "Borrador";
             hide = Button("Minimizar barra", "hide", "Pliega las herramientas y deja la pizarra a la vista.", () => SetCollapsed(true));
             hide.Compact = true;
             restore = Button("Aula Ink", "restore", "Maximiza la barra y recupera las herramientas.", () => SetCollapsed(false));
@@ -218,14 +224,15 @@ namespace gInk
             }
             Point anchor = positionChosen ? new Point(Right, Bottom) :
                 new Point(work.Right - Px(16), work.Bottom - Px(16));
-            bool compact = work.Width < Px(852);
+            bool narrow = work.Width < Px(518);
             foreach (var button in modes.Concat(swatches).Concat(actions))
                 button.Visible = !collapsed;
             width.Visible = !collapsed;
+            colorPicker.Visible = !collapsed;
             hide.Visible = !collapsed;
             orientation.Visible = !collapsed;
             restore.Visible = collapsed;
-            int height = Px(40);
+            int height = Px(38);
             if (collapsed)
             {
                 Size = new Size(Px(135), height);
@@ -242,48 +249,61 @@ namespace gInk
                 return;
             }
 
-            int topHeight = Px(36);
-            int y = topHeight + Px(5);
-            int bottomWidth = Px(compact ? 476 : 820);
-            int topWidth = Px(456);
-            Size = new Size(Math.Max(bottomWidth, topWidth), y + height);
-            topBar = new Rectangle((Width - topWidth) / 2, 0, topWidth, topHeight - 1);
-            bottomBar = new Rectangle((Width - bottomWidth) / 2, y, bottomWidth, height - 1);
-            int topX = topBar.Left + Px(5);
-            foreach (var button in modes)
-            {
-                button.Compact = false;
-                int w = button == modes[0] ? 91 : 72;
-                button.SetBounds(topX, Px(3), Px(w), Px(30));
-                topX += Px(w + 1);
-            }
-            topX += Px(2);
-            foreach (var button in swatches)
-            {
-                button.SetBounds(topX, Px(3), Px(28), Px(30));
-                topX += Px(28);
-            }
-            width.SetBounds(topX + Px(3), Px(3), Px(62), Px(30));
+            LayoutHorizontal(anchor, height, narrow);
+        }
 
-            int x = bottomBar.Left + Px(4);
-            grip.SetBounds(x, y + Px(3), Px(26), Px(33));
-            x += Px(29);
-            int[] widths = { 75, 70, 82, 84, 82, 70, 96, 67, 70 };
+        private void LayoutHorizontal(Point anchor, int height, bool narrow)
+        {
+            int topHeight = Px(34);
+            int y = topHeight + Px(5);
+            int inset = Px(5);
+            int gap = Px(2);
+            int shortButton = Px(24);
+            int swatchWidth = Px(25);
+            int colorWidth = Px(narrow ? 33 : 65);
+            int widthButton = Px(44);
+            int[] modeSizes = ModeWidths.Select(w => Px(narrow ? 34 : w)).ToArray();
+            int[] actionSizes = CompactActions.Select(w => Px(narrow ? 32 : w)).ToArray();
+            int topWidth = 2 * inset + modeSizes.Sum() + swatches.Length * swatchWidth +
+                colorWidth + widthButton + gap * (modes.Length + 2);
+            int bottomWidth = 2 * inset + actionSizes.Sum() + 3 * shortButton + gap * (actions.Length + 2);
+            Size = new Size(Math.Max(bottomWidth, topWidth), y + height);
+            topBar = new Rectangle(Width - topWidth, 0, topWidth, topHeight - 1);
+            bottomBar = new Rectangle(Width - bottomWidth, y, bottomWidth, height - 1);
+
+            int x = topBar.Left + inset;
+            for (int i = 0; i < modes.Length; i++)
+            {
+                modes[i].Compact = narrow;
+                modes[i].SetBounds(x, Px(3), modeSizes[i], Px(28));
+                x += modeSizes[i] + gap;
+            }
+            foreach (var swatch in swatches)
+            {
+                swatch.SetBounds(x, Px(3), swatchWidth, Px(28));
+                x += swatchWidth;
+            }
+            colorPicker.Compact = narrow;
+            colorPicker.SetBounds(x + gap, Px(3), colorWidth, Px(28));
+            width.SetBounds(colorPicker.Right + gap, Px(3), widthButton, Px(28));
+
+            x = bottomBar.Left + inset;
+            grip.SetBounds(x, y + Px(3), shortButton, Px(31));
+            x += shortButton + gap;
             for (int i = 0; i < actions.Length; i++)
             {
-                actions[i].Compact = compact;
-                int w = compact ? 40 : widths[i];
-                actions[i].SetBounds(x, y + Px(3), Px(w), Px(33));
-                x += Px(w + 2);
+                actions[i].Compact = narrow || CompactActions[i] == 34;
+                actions[i].SetBounds(x, y + Px(3), actionSizes[i], Px(31));
+                x += actionSizes[i] + gap;
             }
-            orientation.SetBounds(x, y + Px(3), Px(25), Px(33));
-            hide.SetBounds(x + Px(27), y + Px(3), Px(27), Px(33));
+            orientation.SetBounds(x, y + Px(3), shortButton, Px(31));
+            hide.SetBounds(orientation.Right + gap, y + Px(3), shortButton, Px(31));
             ApplyBounds(anchor);
         }
 
         private void LayoutVertical(Point anchor, int availableHeight)
         {
-            int row = Math.Max(Px(23), Math.Min(Px(30), (availableHeight - Px(111)) / 16));
+            int row = Math.Max(Px(23), Math.Min(Px(30), (availableHeight - Px(111)) / 17));
             int y = Px(4);
             int contentWidth = Px(34);
             grip.SetBounds(Px(4), y, contentWidth, row);
@@ -299,6 +319,9 @@ namespace gInk
             for (int i = 0; i < swatches.Length; i++)
                 swatches[i].SetBounds(Px(4 + i % 2 * 17), y + Px(19 * (i / 2)), Px(17), Px(19));
             y += Px(58);
+            colorPicker.Compact = true;
+            colorPicker.SetBounds(Px(4), y, contentWidth, row);
+            y += row;
             width.SetBounds(Px(4), y, contentWidth, row);
             y += row;
             orientation.SetBounds(Px(4), y, contentWidth, row);
@@ -404,7 +427,23 @@ namespace gInk
             modes[1].SelectedState = Canvas.ClassroomMode == ClassroomSurface.Dark;
             modes[2].SelectedState = Canvas.ClassroomMode == ClassroomSurface.White;
             bool highlighter = Canvas.ClassroomHighlighter;
-            int selectedSlot = root.CurrentPen >= 0 ? Canvas.ClassroomSlot : -1;
+            bool customColor = root.CurrentPen >= 0 && Canvas.HasClassroomCustomColor(highlighter);
+            int selectedSlot = root.CurrentPen >= 0 && !customColor ? Canvas.ClassroomSlot : -1;
+            Color inkColor = Canvas.IC.DefaultDrawingAttributes.Color;
+            if (colorPicker.Swatch != inkColor)
+            {
+                colorPicker.Swatch = inkColor;
+                colorPicker.Invalidate();
+            }
+            colorPicker.SelectedState = customColor;
+            string firstColor = highlighter ? "Resaltador claro" :
+                Canvas.ClassroomMode == ClassroomSurface.Desktop ? "Negro" :
+                Canvas.ClassroomMode == ClassroomSurface.Dark ? "Blanco" : "Tinta oscura";
+            if (swatches[0].AccessibleName != firstColor)
+            {
+                swatches[0].AccessibleName = firstColor;
+                tips.SetToolTip(swatches[0], firstColor + " · Tinta principal de este fondo.");
+            }
             for (int i = 0; i < swatches.Length; i++)
             {
                 var color = ClassroomPalette.InkColor(Canvas.ClassroomMode, i, highlighter);
@@ -424,6 +463,19 @@ namespace gInk
                 width.AccessibleName = "Grosor del lápiz, " + widthLabel;
                 width.Invalidate();
             }
+        }
+
+        private void ShowColorPicker()
+        {
+            using (var dialog = new ColorDialog
+            {
+                Color = Canvas.IC.DefaultDrawingAttributes.Color,
+                FullOpen = true,
+                AnyColor = true,
+                SolidColorOnly = true
+            })
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                    Canvas.UseClassroomCustomColor(dialog.Color);
         }
 
         private void ShowWidths()

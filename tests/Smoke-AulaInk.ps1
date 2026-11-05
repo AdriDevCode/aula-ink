@@ -29,6 +29,35 @@ try {
         Assert ($root.ClassroomBar.Opacity -lt 1 -and $root.ClassroomBar.Opacity -ge .9) 'The glass opacity is out of bounds.'
         Assert ($null -ne $assembly.GetManifestResourceInfo('AulaInk.Icon')) 'The new application icon is missing.'
     }
+    Assert ($collection.IC.DefaultDrawingAttributes.Color.ToArgb() -eq [Drawing.Color]::Black.ToArgb()) 'Desktop does not start with black ink.'
+    Assert ($root.FormOpacity -le 0) 'The portable launcher icon is enabled by default.'
+    $bar = $root.ClassroomBar
+    $layoutFlags = [Reflection.BindingFlags]'Instance,NonPublic'
+    $top = $bar.GetType().GetField('topBar', $layoutFlags).GetValue($bar)
+    $bottom = $bar.GetType().GetField('bottomBar', $layoutFlags).GetValue($bar)
+    $scale = $bar.GetType().GetField('scale', $layoutFlags).GetValue($bar)
+    Assert ($bar.Width / $scale -le 520) 'The horizontal toolbar is wider than 520 logical pixels.'
+    Assert ($top.Right -eq $bottom.Right) 'The two horizontal bars are not right aligned.'
+    Assert ($bar.Controls.Find('Color', $true)[0].Visible) 'The named color control is missing.'
+    ( $bar.Controls.Find('Azul', $true)[0] ).PerformClick()
+    Assert ($collection.IC.DefaultDrawingAttributes.Color.ToArgb() -eq [Drawing.Color]::DodgerBlue.ToArgb()) 'The direct blue swatch did not change the ink.'
+    $chosenColor = [Drawing.Color]::FromArgb(92, 42, 142)
+    $customPen = $collection.GetType().GetMethod('UseClassroomCustomColor', $layoutFlags)
+    [void]$customPen.Invoke($collection, [object[]]@($chosenColor))
+    Assert ($collection.IC.DefaultDrawingAttributes.Color.ToArgb() -eq $chosenColor.ToArgb()) 'The custom color was not applied.'
+    ($bar.Controls.Find('Cursor', $true)[0]).PerformClick()
+    ($bar.Controls.Find('Lápiz', $true)[0]).PerformClick()
+    Assert ($collection.IC.DefaultDrawingAttributes.Color.ToArgb() -eq $chosenColor.ToArgb()) 'The custom ink color was lost on return from Cursor.'
+    $collection.SetClassroomSurface($dark)
+    Assert ($collection.IC.DefaultDrawingAttributes.Color.ToArgb() -eq $chosenColor.ToArgb()) 'Switching surface altered a literal custom color.'
+    $legacy = $collection.IC.Ink.CreateStroke([Drawing.Point[]]@([Drawing.Point]::new(50,50),[Drawing.Point]::new(200,120)))
+    $legacy.DrawingAttributes.Color = [Drawing.Color]::FromArgb(255,80,100)
+    $legacy.ExtendedProperties.Add([Guid]'febd09c3-541f-4149-8ef0-b4e0b0398cac', [int]0) | Out-Null
+    $paletteType = $assembly.GetType('gInk.ClassroomPalette')
+    $resolveColor = $paletteType.GetMethod('DisplayColor')
+    Assert ($resolveColor.Invoke($null, [object[]]@($legacy,$desk)).ToArgb() -eq $legacy.DrawingAttributes.Color.ToArgb()) 'Opening a previous desktop stroke changed its existing color.'
+    Assert ($resolveColor.Invoke($null, [object[]]@($legacy,$dark)).ToArgb() -ne $legacy.DrawingAttributes.Color.ToArgb()) 'A previous desktop stroke no longer adapts to the dark board.'
+    $collection.IC.Ink.DeleteStroke($legacy)
     $collection.SetClassroomSurface($dark)
     $collection.UseClassroomPen(0, $false)
     $metrics = New-Object Microsoft.Ink.TabletPropertyMetrics
@@ -109,7 +138,8 @@ try {
     $style = $styleMethod.Invoke($null, [object[]]@($collection.Handle, -20))
     Assert (($style -band 0x20) -eq 0) 'The input window still allows clicks through while drawing.'
     Assert (!$root.PointerMode -and $root.ToolSelected -eq 0) 'Pencil did not return to freehand input.'
-    $collection.SetClassroomSurface($dark)
+    $collection.SetClassroomSurface($desk)
+    $collection.UseClassroomPen(0, $false)
     [Windows.Forms.Application]::DoEvents()
     if ($VisualOutput) {
         $image = [Drawing.Bitmap]::new($toolbar.Width, $toolbar.Height)
@@ -167,7 +197,7 @@ try {
     $root.StartInk()
     Assert ($root.ClassroomBar.Visible) 'A recreated canvas lost the toolbar.'
     $root.ReinitForms = $false
-    'PASS: native toolbar, surface switching, adaptive ink, round-trip with synthetic pressure, PNG capture, pointer, orientation, collapse, shortcut, undo/redo, original toolbar, settings with reinitialization, and restart'
+    'PASS: compact right-aligned toolbar, black startup ink, direct and custom colors, launcher off, surface switching, adaptive ink, round-trip with synthetic pressure, PNG capture, pointer, orientation, collapse, shortcut, undo/redo, original toolbar, settings with reinitialization, and restart'
 } finally {
     if ($root.FormCollection -and $root.FormCollection.Visible) { $root.StopInk() }
     $root.trayIcon.Dispose()

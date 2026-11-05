@@ -23,7 +23,7 @@ if (!$FrameworkRoot) {
     }
 }
 
-$version = '0.1.1'
+$version = '0.1.2'
 $release = Join-Path $repo 'release'
 $folder = Join-Path $release "AulaInk-$version-x64"
 [void](New-Item -ItemType Directory -Force $folder)
@@ -43,6 +43,8 @@ foreach ($name in @('defaults.ini', 'config.ini')) {
     $ini = $ini -replace '(?mi)^Language_File\s*=[^\r\n]*','Language_File = es'
     $ini = $ini -replace '(?mi)^RESTServer_Url\s*=[^\r\n]*','RESTServer_Url ='
     $ini = $ini -replace '(?mi)^Close_On_Snap\s*=[^\r\n]*','Close_On_Snap = False'
+    # Disable the legacy launcher in the portable defaults. Running copies keep their own INI.
+    $ini = $ini -replace '(?mi)^(Window_POS\s*=\s*-?\d+\s*,\s*-?\d+\s*,\s*\d+\s*,\s*)-?(\d+)', '$1-$2'
     $ini = $ini.Replace('%USERPROFILE%/Pictures/gInk/', '%USERPROFILE%/Pictures/Aula Ink/')
     Set-Content -LiteralPath $file -Value $ini -Encoding utf8 -NoNewline
 }

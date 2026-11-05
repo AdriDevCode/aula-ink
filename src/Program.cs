@@ -128,14 +128,11 @@ namespace gInk
             frm = new CallForm(new Root());
             //frm.Root = new Root();
             frm.Root.callForm = frm;
-            if (frm.Root.FormOpacity > 0)
-                frm.Show();
-            // if not applied after shown there seems to be issues with the dimensions
             frm.Top = frm.Root.FormTop;
             frm.Left = frm.Root.FormLeft;
             frm.Width = frm.Root.FormWidth;
             frm.Height = frm.Root.FormWidth;
-            frm.Opacity = frm.Root.FormOpacity / 100.0;
+            frm.Opacity = Math.Max(0, frm.Root.FormOpacity / 100.0);
             frm.Root.StartInk();
             foreach (ProcessModule module in Process.GetCurrentProcess().Modules)
             {

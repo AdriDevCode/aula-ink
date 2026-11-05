@@ -10,6 +10,8 @@ namespace gInk
         private int classroomWidth = 4;
         private int classroomSlot = 0;
         private int highlightSlot = 4;
+        private Color pencilCustomColor;
+        private Color highlightCustomColor;
 
         public void SetClassroomSurface(ClassroomSurface surface)
         {
@@ -18,14 +20,23 @@ namespace gInk
 
             Root.Surface = surface;
             if (surface != ClassroomSurface.Desktop && Root.PointerMode)
-                UseClassroomPen(classroomSlot, false);
+                RestoreClassroomPen(false);
             if (Root.CurrentPen >= 0)
                 ClassroomPalette.RefreshColor(IC.DefaultDrawingAttributes, surface);
             Root.UponAllDrawingUpdate = true;
             Root.ClassroomBar?.RefreshState();
         }
 
-        public void UseClassroomPen(int slot, bool highlighter)
+        public void UseClassroomPen(int slot, bool highlighter) => ApplyClassroomPen(slot, highlighter, Color.Empty);
+
+        internal void UseClassroomCustomColor(Color color) =>
+            ApplyClassroomPen(ClassroomSlot, ClassroomHighlighter, color);
+
+        internal void RestoreClassroomPen(bool highlighter) =>
+            ApplyClassroomPen(highlighter ? highlightSlot : classroomSlot, highlighter,
+                highlighter ? highlightCustomColor : pencilCustomColor);
+
+        private void ApplyClassroomPen(int slot, bool highlighter, Color customColor)
         {
             if (IC.CollectingInk)
                 return;
@@ -43,21 +54,30 @@ namespace gInk
                     attributes.ExtendedProperties.Remove(id);
             attributes.Transparency = highlighter ? ClassroomPalette.HighlightTransparency : (byte)0;
             attributes.Width = Root.PixelToHiMetric(highlighter ? classroomWidth * 3 : classroomWidth);
-            ClassroomPalette.SetColor(attributes, ClassroomMode, slot, highlighter);
-            if (highlighter)
-                highlightSlot = slot;
+            if (customColor.IsEmpty)
+                ClassroomPalette.SetColor(attributes, ClassroomMode, slot, highlighter);
             else
+                ClassroomPalette.SetCustomColor(attributes, customColor);
+
+            if (highlighter)
+            {
+                highlightSlot = slot;
+                highlightCustomColor = customColor;
+            }
+            else
+            {
                 classroomSlot = slot;
+                pencilCustomColor = customColor;
+            }
             SetPenTipCursor();
             SelectTool(Tools.Hand, Filling.Empty);
         }
 
         internal int ClassroomWidth => classroomWidth;
-        internal int PencilSlot => classroomSlot;
-        internal int HighlightSlot => highlightSlot;
         internal bool ClassroomHighlighter => Root.CurrentPen >= 0 && Root.ToolSelected == Tools.Hand &&
             IC.DefaultDrawingAttributes.Transparency == ClassroomPalette.HighlightTransparency;
         internal int ClassroomSlot => ClassroomHighlighter ? highlightSlot : classroomSlot;
+        internal bool HasClassroomCustomColor(bool highlighter) => !(highlighter ? highlightCustomColor : pencilCustomColor).IsEmpty;
 
         internal void SetClassroomWidth(int width)
         {
@@ -74,7 +94,7 @@ namespace gInk
             if (IC.CollectingInk)
                 return;
             if (Root.CurrentPen < 0 || ClassroomHighlighter)
-                UseClassroomPen(classroomSlot, false);
+                RestoreClassroomPen(false);
             SelectTool(tool, fill);
         }
 
@@ -83,7 +103,7 @@ namespace gInk
             if (IC.CollectingInk)
                 return;
             if (Root.PointerMode)
-                UseClassroomPen(classroomSlot, false);
+                RestoreClassroomPen(false);
             else
             {
                 SetClassroomSurface(ClassroomSurface.Desktop);

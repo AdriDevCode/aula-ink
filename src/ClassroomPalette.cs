@@ -21,9 +21,11 @@ namespace gInk
         };
         private static readonly Color[] OnDesktop =
         {
-            Color.FromArgb(255, 80, 100), Color.FromArgb(30, 144, 255),
+            Color.Black, Color.FromArgb(30, 144, 255),
             Color.FromArgb(223, 43, 71), Color.FromArgb(21, 176, 119), Color.FromArgb(244, 174, 29)
         };
+
+        private static readonly Color PreviousDesktopDefault = Color.FromArgb(255, 80, 100);
 
         private static readonly Color[] HighlightOnLight =
         {
@@ -54,10 +56,15 @@ namespace gInk
 
         internal static void SetColor(DrawingAttributes attributes, ClassroomSurface mode, int slot, bool highlighter)
         {
+            SetCustomColor(attributes, InkColor(mode, slot, highlighter));
+            attributes.ExtendedProperties.Add(ColorSlot, slot);
+        }
+
+        internal static void SetCustomColor(DrawingAttributes attributes, Color color)
+        {
             if (attributes.ExtendedProperties.Contains(ColorSlot))
                 attributes.ExtendedProperties.Remove(ColorSlot);
-            attributes.ExtendedProperties.Add(ColorSlot, slot);
-            attributes.Color = InkColor(mode, slot, highlighter);
+            attributes.Color = color;
         }
 
         internal static void RefreshColor(DrawingAttributes attributes, ClassroomSurface mode)
@@ -82,6 +89,8 @@ namespace gInk
                 return attributes.Color;
 
             int stored = attributes.Color.ToArgb();
+            if (slot == 0 && stored == PreviousDesktopDefault.ToArgb())
+                return mode == ClassroomSurface.Desktop ? attributes.Color : InkColor(mode, slot);
             if (stored != OnDark[slot].ToArgb() && stored != OnWhite[slot].ToArgb() &&
                 stored != OnDesktop[slot].ToArgb() && stored != HighlightOnLight[slot].ToArgb())
                 return attributes.Color;

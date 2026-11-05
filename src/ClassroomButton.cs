@@ -13,6 +13,7 @@ namespace gInk
         private bool pressed;
         private bool selected;
         internal bool Compact;
+        internal bool InlineSwatch;
         internal Color Swatch = Color.Empty;
 
         internal ClassroomButton(string text, string glyph)
@@ -72,37 +73,36 @@ namespace gInk
             }
 
             int icon = (int)Math.Round(Height * .54);
+            int iconX = Compact ? (Width - icon) / 2 : padding + 2;
             if (!Swatch.IsEmpty)
             {
-                int size = Math.Max(10, Height / 2);
-                var circle = new Rectangle((Width - size) / 2, (Height - size) / 2, size, size);
+                int size = Math.Min(Width - 3, Math.Max(10, Height / 2));
+                int x = InlineSwatch ? iconX + (icon - size) / 2 : (Width - size) / 2;
+                var circle = new Rectangle(x, (Height - size) / 2, size, size);
                 using (var brush = new SolidBrush(Swatch))
-                using (var edge = new Pen(Color.FromArgb(174, 210, 225)))
+                using (var edge = new Pen(Color.FromArgb(200, 224, 240), Math.Max(1, Height / 25f)))
                 {
                     g.FillEllipse(brush, circle);
                     g.DrawEllipse(edge, circle);
                 }
             }
-            else
-            {
-                int iconX = Compact ? (Width - icon) / 2 : padding + 2;
-                if (!string.IsNullOrEmpty(glyph))
-                    DrawGlyph(g, glyph, new Rectangle(iconX, (Height - icon) / 2, icon, icon));
+            else if (!string.IsNullOrEmpty(glyph))
+                DrawGlyph(g, glyph, new Rectangle(iconX, (Height - icon) / 2, icon, icon));
 
-                if (!Compact)
+            if (!Compact && (Swatch.IsEmpty || InlineSwatch))
+            {
+                bool hasIcon = InlineSwatch || !string.IsNullOrEmpty(glyph);
+                int textX = hasIcon ? iconX + icon + 3 : 0;
+                var textBounds = new Rectangle(textX, 0, Width - textX - (hasIcon ? 2 : 0), Height);
+                using (var brush = new SolidBrush(TextColor))
+                using (var format = new StringFormat
                 {
-                    int textX = string.IsNullOrEmpty(glyph) ? 0 : iconX + icon + 3;
-                    var textBounds = new Rectangle(textX, 0, Width - textX - (textX == 0 ? 0 : 2), Height);
-                    using (var brush = new SolidBrush(TextColor))
-                    using (var format = new StringFormat
-                    {
-                        Alignment = textX == 0 ? StringAlignment.Center : StringAlignment.Near,
-                        LineAlignment = StringAlignment.Center,
-                        FormatFlags = StringFormatFlags.NoWrap,
-                        Trimming = StringTrimming.EllipsisCharacter
-                    })
-                        g.DrawString(Text, Font, brush, textBounds, format);
-                }
+                    Alignment = hasIcon ? StringAlignment.Near : StringAlignment.Center,
+                    LineAlignment = StringAlignment.Center,
+                    FormatFlags = StringFormatFlags.NoWrap,
+                    Trimming = StringTrimming.EllipsisCharacter
+                })
+                    g.DrawString(Text, Font, brush, textBounds, format);
             }
 
             if (Focused && ShowFocusCues)
