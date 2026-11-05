@@ -10,7 +10,7 @@ Abre `AulaInk.exe` desde la carpeta extraída. La barra empieza abajo a la derec
 - **Ctrl + Alt + G** alterna entre ocultar y mostrar la barra. También puedes plegarla desde su botón **−**.
 - **Formas** abre las herramientas geométricas. **Más** agrupa páginas, capturas y archivos.
 
-La guía portable `ABRIR-AULA-INK.txt` incluye los demás controles. Para generar la entrega desde el código, ejecuta `powershell -ExecutionPolicy Bypass -File .\Build-AulaInk.ps1` con MSBuild instalado. La compilación y el ZIP quedan en `release`.
+La [guía portable](ABRIR-AULA-INK.txt) incluye los demás controles. La [guía de mantenimiento y traspaso](CONTINUAR.md) reúne el estado de la entrega, los pasos de compilación y pruebas, y el mapa del código. Si vas a continuar desde otro agente, empieza por [AGENTS.md](AGENTS.md).
 
 ## Licencia y créditos
 
