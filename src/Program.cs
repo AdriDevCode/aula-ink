@@ -31,7 +31,7 @@ namespace gInk
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool ShowWindow(IntPtr hwnd, int nCmdShow);
 
-        public static int StartInkingMsg = RegisterWindowMessage("START_INKING");
+        public static int StartInkingMsg = RegisterWindowMessage("AULA_INK_START_INKING");
         public static string ProgramFolder = "";
         public static string RunningFolder = "";
 
@@ -136,8 +136,7 @@ namespace gInk
             frm.Width = frm.Root.FormWidth;
             frm.Height = frm.Root.FormWidth;
             frm.Opacity = frm.Root.FormOpacity / 100.0;
-            if (Environment.CommandLine.IndexOf("--StartInking", StringComparison.OrdinalIgnoreCase) >= 0 )
-                PostMessage((IntPtr)HWND_BROADCAST, StartInkingMsg, (IntPtr)null, (IntPtr)null); // to Myself
+            frm.Root.StartInk();
             foreach (ProcessModule module in Process.GetCurrentProcess().Modules)
             {
                 Console.WriteLine(string.Format("Loaded: {0}", module.FileName));                
@@ -167,7 +166,7 @@ namespace gInk
             catch
             {
                 if (runningFolder == programFolder || runningFolder == "$")
-                    runningFolder = "%APPDATA%" + "\\ppInk\\";
+                    runningFolder = "%APPDATA%" + "\\AulaInk\\";
                 runningFolder = Environment.ExpandEnvironmentVariables(runningFolder);
                 if (!runningFolder.EndsWith("\\"))
                     runningFolder += "\\";

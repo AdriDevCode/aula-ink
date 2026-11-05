@@ -1,0 +1,525 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace gInk
+{
+    public sealed class ClassroomToolbar : Form
+    {
+        private readonly Root root;
+        private readonly ToolTip tips;
+        private readonly ClassroomButton[] modes;
+        private readonly ClassroomButton[] swatches;
+        private readonly ClassroomButton[] actions;
+        private readonly ClassroomButton grip;
+        private readonly ClassroomButton hide;
+        private readonly ClassroomButton width;
+        private readonly ClassroomButton restore;
+        private readonly ClassroomButton orientation;
+        private readonly Timer refresh;
+        private readonly Timer fade;
+        private ContextMenuStrip popup;
+        private bool dragging;
+        private bool positionChosen;
+        private bool collapsed;
+        private bool vertical;
+        private bool hiddenByShortcut;
+        private Point dragOrigin;
+        private Point windowOrigin;
+        private Rectangle topBar;
+        private Rectangle bottomBar;
+        private float scale = 1;
+        private Font barFont;
+        private readonly Font menuFont = new Font("Segoe UI", 9.5f);
+        private static readonly int[] Widths = { 2, 4, 6, 9, 13 };
+
+        private FormCollection Canvas => root.FormCollection;
+
+        internal ClassroomToolbar(Root root)
+        {
+            this.root = root;
+            Name = "ClassroomToolbar";
+            Text = "Aula Ink";
+            AccessibleName = "Barra Aula Ink";
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            DoubleBuffered = true;
+            AutoScaleMode = AutoScaleMode.None;
+            StartPosition = FormStartPosition.Manual;
+            BackColor = Color.FromArgb(26, 37, 52);
+            tips = new ToolTip { InitialDelay = 480, ReshowDelay = 130, AutoPopDelay = 7000, ShowAlways = true };
+
+            modes = new[]
+            {
+                Button("Escritorio", "screen", "Dibuja sobre PowerPoint, un PDF o el navegador.", () => Canvas.SetClassroomSurface(ClassroomSurface.Desktop)),
+                Button("Oscura", "moon", "Abre la pizarra oscura y adapta los colores.", () => Canvas.SetClassroomSurface(ClassroomSurface.Dark)),
+                Button("Blanca", "sun", "Abre la pizarra blanca y adapta los colores.", () => Canvas.SetClassroomSurface(ClassroomSurface.White))
+            };
+            string[] colors = { "Tinta principal", "Azul", "Rojo", "Verde", "Ámbar" };
+            swatches = colors.Select((name, index) => Button(name, "", "Usar " + name.ToLowerInvariant() + ".", () => PickColor(index))).ToArray();
+            width = Button("Grosor", "", "Ajusta el ancho del trazo.", ShowWidths);
+
+            grip = Button("Mover barra", "grip", "Arrastra para mover la barra.", null);
+            grip.Compact = true;
+            grip.Cursor = Cursors.SizeAll;
+            grip.TabStop = false;
+            grip.MouseDown += (sender, args) =>
+            {
+                if (args.Button != MouseButtons.Left) return;
+                dragging = true;
+                dragOrigin = Cursor.Position;
+                windowOrigin = Location;
+                grip.Capture = true;
+            };
+            grip.MouseMove += (sender, args) =>
+            {
+                if (!dragging) return;
+                Point cursor = Cursor.Position;
+                Location = new Point(windowOrigin.X + cursor.X - dragOrigin.X, windowOrigin.Y + cursor.Y - dragOrigin.Y);
+            };
+            grip.MouseUp += (sender, args) =>
+            {
+                if (!dragging) return;
+                dragging = false;
+                grip.Capture = false;
+                positionChosen = true;
+                KeepOnScreen();
+            };
+            grip.MouseCaptureChanged += (sender, args) => { if (!grip.Capture) dragging = false; };
+
+            actions = new[]
+            {
+                Button("Cursor", "cursor", "Vuelve al escritorio y deja pasar los clics a la aplicación de debajo.", CanvasAction(c => c.ToggleClassroomPointer())),
+                Button("Lápiz", "pen", "Dibuja a mano alzada con ratón o lápiz digital.", () => Canvas.UseClassroomPen(Canvas.PencilSlot, false)),
+                Button("Resaltar", "highlight", "Marca texto con tinta ancha y translúcida.", () => Canvas.UseClassroomPen(Canvas.HighlightSlot, true)),
+                Button("Borrador", "eraser", "Toca o recorre un trazo para quitarlo.", () => Canvas.SelectPen(-1)),
+                Button("Formas", "shapes", "Línea, flecha, rectángulo, elipse y numeración.", ShowShapes),
+                Button("Texto", "text", "Haz clic en la pizarra para insertar texto.", () => Canvas.SelectClassroomTool(Tools.txtLeftAligned)),
+                Button("Deshacer", "undo", "Revierte la última edición de la página.", CanvasAction(c => c.ClassroomUndo())),
+                Button("Más", "more", "Páginas, capturas, archivos, ajustes y herramientas avanzadas.", ShowMore),
+                Button("Ayuda", "help", "Consulta qué hace cada herramienta y sus atajos.", ShowHelp)
+            };
+            hide = Button("Minimizar barra", "hide", "Pliega las herramientas y deja la pizarra a la vista.", () => SetCollapsed(true));
+            hide.Compact = true;
+            restore = Button("Aula Ink", "restore", "Maximiza la barra y recupera las herramientas.", () => SetCollapsed(false));
+            restore.AccessibleName = "Maximizar barra";
+            orientation = Button("Cambiar orientación", "orientation", "Alterna entre barra horizontal y vertical.", () =>
+            {
+                vertical = !vertical;
+                LayoutBar();
+            });
+            orientation.Compact = true;
+
+            fade = new Timer { Interval = 16 };
+            fade.Tick += (sender, args) =>
+            {
+                if (popup == null || !popup.Visible) { fade.Stop(); return; }
+                popup.Opacity = Math.Min(1, popup.Opacity + .14);
+                if (popup.Opacity >= 1) fade.Stop();
+            };
+            refresh = new Timer { Interval = 80 };
+            refresh.Tick += (sender, args) =>
+            {
+                if (!Canvas.Visible || root.LegacyToolbar || root.AlwaysHideToolbar || hiddenByShortcut) { Hide(); return; }
+                if (root.Snapping > 0 || root.UponTakingSnap)
+                {
+                    CloseMenu();
+                    if (Visible) Hide();
+                    return;
+                }
+                if (!Visible) ShowForCanvas();
+                RefreshState();
+            };
+            VisibleChanged += (sender, args) => { if (!Visible) CloseMenu(); };
+        }
+
+        protected override bool ShowWithoutActivation => true;
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= 0x80; // WS_EX_TOOLWINDOW
+                return cp;
+            }
+        }
+
+        internal void ShowForCanvas()
+        {
+            refresh.Start();
+            if (hiddenByShortcut || root.AlwaysHideToolbar || root.Snapping > 0 || root.UponTakingSnap || !Canvas.Visible)
+                return;
+            LayoutBar();
+            if (!Visible) Show(Canvas);
+            RefreshState();
+        }
+
+        internal void Suspend()
+        {
+            refresh.Stop();
+            Hide();
+        }
+
+        internal void Reveal()
+        {
+            hiddenByShortcut = false;
+            ShowForCanvas();
+        }
+
+        public void ToggleVisibility()
+        {
+            if (root.LegacyToolbar || root.AlwaysHideToolbar) return;
+            hiddenByShortcut = !hiddenByShortcut;
+            if (hiddenByShortcut)
+                Suspend();
+            else
+                ShowForCanvas();
+        }
+
+        private void SetCollapsed(bool collapse)
+        {
+            collapsed = collapse;
+            LayoutBar();
+        }
+
+        private void LayoutBar()
+        {
+            var display = positionChosen ? Screen.FromRectangle(Bounds) : Screen.FromPoint(Cursor.Position);
+            Rectangle work = display.WorkingArea;
+            Point anchor = positionChosen ? new Point(Right, Bottom) : new Point(work.Right - Px(16), work.Bottom - Px(16));
+            float dpiScale = DeviceDpi / 96f;
+            if (barFont == null || scale != dpiScale)
+            {
+                scale = dpiScale;
+                Font previousFont = barFont;
+                barFont = new Font("Segoe UI", Px(12), FontStyle.Regular, GraphicsUnit.Pixel);
+                Font = barFont;
+                previousFont?.Dispose();
+            }
+            bool compact = work.Width < Px(852);
+            foreach (var button in modes.Concat(swatches).Concat(actions))
+                button.Visible = !collapsed;
+            width.Visible = !collapsed;
+            hide.Visible = !collapsed;
+            orientation.Visible = !collapsed;
+            restore.Visible = collapsed;
+            int height = Px(40);
+            if (collapsed)
+            {
+                Size = new Size(Px(135), height);
+                topBar = Rectangle.Empty;
+                bottomBar = new Rectangle(0, 0, Width, Height - 1);
+                grip.SetBounds(Px(4), Px(3), Px(26), Px(33));
+                restore.SetBounds(Px(33), Px(3), Px(97), Px(33));
+                ApplyBounds(anchor);
+                return;
+            }
+            if (vertical)
+            {
+                LayoutVertical(anchor, work.Height);
+                return;
+            }
+
+            int topHeight = Px(36);
+            int y = topHeight + Px(5);
+            int bottomWidth = Px(compact ? 476 : 820);
+            int topWidth = Px(456);
+            Size = new Size(Math.Max(bottomWidth, topWidth), y + height);
+            topBar = new Rectangle((Width - topWidth) / 2, 0, topWidth, topHeight - 1);
+            bottomBar = new Rectangle((Width - bottomWidth) / 2, y, bottomWidth, height - 1);
+            int topX = topBar.Left + Px(5);
+            foreach (var button in modes)
+            {
+                button.Compact = false;
+                int w = button == modes[0] ? 91 : 72;
+                button.SetBounds(topX, Px(3), Px(w), Px(30));
+                topX += Px(w + 1);
+            }
+            topX += Px(2);
+            foreach (var button in swatches)
+            {
+                button.SetBounds(topX, Px(3), Px(28), Px(30));
+                topX += Px(28);
+            }
+            width.SetBounds(topX + Px(3), Px(3), Px(62), Px(30));
+
+            int x = bottomBar.Left + Px(4);
+            grip.SetBounds(x, y + Px(3), Px(26), Px(33));
+            x += Px(29);
+            int[] widths = { 75, 70, 82, 84, 82, 70, 96, 67, 70 };
+            for (int i = 0; i < actions.Length; i++)
+            {
+                actions[i].Compact = compact;
+                int w = compact ? 40 : widths[i];
+                actions[i].SetBounds(x, y + Px(3), Px(w), Px(33));
+                x += Px(w + 2);
+            }
+            orientation.SetBounds(x, y + Px(3), Px(25), Px(33));
+            hide.SetBounds(x + Px(27), y + Px(3), Px(27), Px(33));
+            ApplyBounds(anchor);
+        }
+
+        private void LayoutVertical(Point anchor, int availableHeight)
+        {
+            int row = Math.Max(Px(23), Math.Min(Px(30), (availableHeight - Px(111)) / 16));
+            int y = Px(4);
+            int contentWidth = Px(34);
+            grip.SetBounds(Px(4), y, contentWidth, row);
+            y += row + Px(1);
+            foreach (var button in modes.Concat(actions))
+            {
+                button.Compact = true;
+                button.SetBounds(Px(4), y, contentWidth, row);
+                y += row;
+                if (button == modes[2] || button == actions[6])
+                    y += Px(3);
+            }
+            for (int i = 0; i < swatches.Length; i++)
+                swatches[i].SetBounds(Px(4 + i % 2 * 17), y + Px(19 * (i / 2)), Px(17), Px(19));
+            y += Px(58);
+            width.SetBounds(Px(4), y, contentWidth, row);
+            y += row;
+            orientation.SetBounds(Px(4), y, contentWidth, row);
+            y += row;
+            hide.SetBounds(Px(4), y, contentWidth, row);
+            y += row + Px(4);
+            Size = new Size(Px(42), y);
+            topBar = Rectangle.Empty;
+            bottomBar = new Rectangle(0, 0, Width, Height - 1);
+            ApplyBounds(anchor);
+        }
+
+        private void ApplyBounds(Point anchor)
+        {
+            using (var main = ClassroomButton.Rounded(bottomBar, Px(13)))
+            {
+                var region = new Region(main);
+                if (!topBar.IsEmpty)
+                    using (var upper = ClassroomButton.Rounded(topBar, Px(12)))
+                        region.Union(upper);
+                Region = region;
+            }
+            Location = new Point(anchor.X - Width, anchor.Y - Height);
+            KeepOnScreen();
+            Invalidate(true);
+        }
+
+        private void KeepOnScreen()
+        {
+            Rectangle work = Screen.FromRectangle(Bounds).WorkingArea;
+            Location = new Point(
+                Math.Max(work.Left, Math.Min(Left, work.Right - Width)),
+                Math.Max(work.Top, Math.Min(Top, work.Bottom - Height)));
+        }
+
+        private int Px(int logical) => (int)Math.Round(logical * scale);
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            foreach (var rect in new[] { topBar, bottomBar })
+            {
+                if (rect.Width <= 1) continue;
+                Rectangle border = new Rectangle(rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
+                using (var path = ClassroomButton.Rounded(border, Px(12)))
+                using (var glass = new LinearGradientBrush(rect, Color.FromArgb(49, 67, 84), Color.FromArgb(20, 30, 44), 85f))
+                using (var edge = new Pen(Color.FromArgb(92, 121, 143)))
+                {
+                    e.Graphics.FillPath(glass, path);
+                    e.Graphics.DrawPath(edge, path);
+                }
+            }
+        }
+
+        private Action CanvasAction(Action<FormCollection> action) => () => action(Canvas);
+
+        private ClassroomButton Button(string name, string glyph, string explanation, Action action)
+        {
+            var button = new ClassroomButton(name, glyph) { AccessibleDescription = explanation };
+            tips.SetToolTip(button, name + " · " + explanation);
+            if (action != null)
+                button.Click += (sender, args) => { if (!Canvas.IC.CollectingInk) { action(); RefreshState(); } };
+            Controls.Add(button);
+            return button;
+        }
+
+        private void PickColor(int slot) => Canvas.UseClassroomPen(slot, Canvas.ClassroomHighlighter);
+
+        internal void RefreshState()
+        {
+            if (!Visible || Canvas.IC == null) return;
+            modes[0].SelectedState = Canvas.ClassroomMode == ClassroomSurface.Desktop;
+            modes[1].SelectedState = Canvas.ClassroomMode == ClassroomSurface.Dark;
+            modes[2].SelectedState = Canvas.ClassroomMode == ClassroomSurface.White;
+            for (int i = 0; i < swatches.Length; i++)
+            {
+                var color = ClassroomPalette.InkColor(Canvas.ClassroomMode, i, Canvas.ClassroomHighlighter);
+                if (color != swatches[i].Swatch) { swatches[i].Swatch = color; swatches[i].Invalidate(); }
+                swatches[i].SelectedState = root.CurrentPen >= 0 && i == Canvas.ClassroomSlot;
+            }
+            actions[0].SelectedState = root.PointerMode;
+            actions[1].SelectedState = root.CurrentPen >= 0 && root.ToolSelected == Tools.Hand && !Canvas.ClassroomHighlighter;
+            actions[2].SelectedState = Canvas.ClassroomHighlighter;
+            actions[3].SelectedState = root.EraserMode;
+            actions[4].SelectedState = root.CurrentPen >= 0 && new[] { Tools.Line, Tools.Poly, Tools.Rect, Tools.Oval, Tools.StartArrow, Tools.EndArrow, Tools.NumberTag }.Contains(root.ToolSelected);
+            actions[5].SelectedState = root.CurrentPen >= 0 && (root.ToolSelected == Tools.txtLeftAligned || root.ToolSelected == Tools.txtRightAligned);
+            string widthLabel = Canvas.ClassroomWidth + " px";
+            if (width.Text != widthLabel)
+            {
+                width.Text = widthLabel;
+                width.AccessibleName = "Grosor del lápiz, " + widthLabel;
+                width.Invalidate();
+            }
+        }
+
+        private void ShowWidths()
+        {
+            OpenMenu(width, menu =>
+            {
+                foreach (int value in Widths)
+                    Entry(menu, value + " px", () => Canvas.SetClassroomWidth(value)).Checked = value == Canvas.ClassroomWidth;
+            });
+        }
+
+        private void ShowShapes()
+        {
+            OpenMenu(actions[4], menu =>
+            {
+                Entry(menu, "Línea", () => Canvas.SelectClassroomTool(Tools.Line));
+                Entry(menu, "Flecha", () => Canvas.SelectClassroomTool(Tools.EndArrow));
+                Entry(menu, "Rectángulo", () => Canvas.SelectClassroomTool(Tools.Rect));
+                Entry(menu, "Elipse", () => Canvas.SelectClassroomTool(Tools.Oval));
+                Entry(menu, "Polilínea", () => Canvas.SelectClassroomTool(Tools.Poly));
+                Entry(menu, "Numerar", () => Canvas.SelectClassroomTool(Tools.NumberTag));
+            });
+        }
+
+        private void ShowMore()
+        {
+            OpenMenu(actions[7], menu =>
+            {
+                var pages = Entry(menu, "Páginas · " + (Canvas.PageIndex + 1));
+                Entry(pages.DropDown, "Página anterior", () => Canvas.ClassroomPage(false)).Enabled = Canvas.PageIndex > 0;
+                Entry(pages.DropDown, "Página siguiente / nueva", () => Canvas.ClassroomPage(true));
+                Entry(menu, "Rehacer", root.RedoInk).Enabled = root.RedoDepth > 0;
+                Entry(menu, "Borrar pizarra", CanvasAction(c => c.ClassroomClear()));
+                menu.Items.Add(new ToolStripSeparator());
+                Entry(menu, "Capturar una región", CanvasAction(c => c.ClassroomCapture()));
+                Entry(menu, "Guardar trazos…", () => Canvas.ClassroomFiles(true));
+                Entry(menu, "Abrir trazos…", () => Canvas.ClassroomFiles(false));
+                var extras = Entry(menu, "Herramientas avanzadas");
+                Entry(extras.DropDown, "Seleccionar con lazo", () => Canvas.SelectPen(-4));
+                Entry(extras.DropDown, "Desplazar trazos", () => Canvas.SelectPen(-3));
+                Entry(extras.DropDown, "Editar un trazo", () => Canvas.SelectClassroomTool(Tools.Edit));
+                Entry(extras.DropDown, "Imágenes y sellos", CanvasAction(c => c.ClassroomImages()));
+                Entry(extras.DropDown, "Zoom", CanvasAction(c => c.ClassroomZoom()));
+                Entry(extras.DropDown, "Grabación", CanvasAction(c => c.ClassroomVideo()));
+                Entry(extras.DropDown, "Abrir barra original de ppInk", () => root.UseLegacyToolbar(true));
+                menu.Items.Add(new ToolStripSeparator());
+                Entry(menu, "Configuración y atajos…", root.OpenClassroomOptions);
+                Entry(menu, "Volver al escritorio y ocultar pizarra", root.StopInk);
+                Entry(menu, "Salir de Aula Ink", root.ExitClassroom);
+            });
+        }
+
+        private void ShowHelp()
+        {
+            OpenMenu(actions[8], menu =>
+            {
+                AddHelp(menu, "Elige el fondo", "Escritorio, Oscura y Blanca conservan tus trazos.");
+                AddHelp(menu, "Escribe y resalta", "Elige un color y el grosor en la fila superior.");
+                AddHelp(menu, "Vuelve a tu presentación", "Cursor deja pasar los clics. Lápiz vuelve a dibujar.");
+                AddHelp(menu, "Deshacer · " + root.Hotkey_Undo, "Deshacer revierte cambios en los trazos.");
+                AddHelp(menu, "Ocultar o mostrar · " + root.Hotkey_Global, "Usa el mismo atajo para ocultar y volver a mostrar la barra.");
+                menu.Items.Add(new ToolStripSeparator());
+                Entry(menu, "Ver configuración de atajos…", root.OpenClassroomOptions);
+            });
+        }
+
+        private static void AddHelp(ToolStrip menu, string heading, string description)
+        {
+            menu.Items.Add(new ToolStripLabel(heading) { ForeColor = Color.FromArgb(154, 211, 248), Margin = new Padding(6, 5, 8, 0) });
+            menu.Items.Add(new ToolStripLabel(description) { ForeColor = ClassroomButton.TextColor, Margin = new Padding(6, 0, 8, 4) });
+        }
+
+        private ToolStripMenuItem Entry(ToolStrip menu, string label, Action action = null)
+        {
+            var item = new ToolStripMenuItem(label) { ForeColor = ClassroomButton.TextColor };
+            if (action != null)
+                item.Click += (sender, args) =>
+                {
+                    // Let WinForms finish closing the menu before opening a modal tool.
+                    BeginInvoke(new Action(() => { if (Canvas.Visible && !Canvas.IC.CollectingInk) { action(); RefreshState(); } }));
+                };
+            else
+            {
+                item.DropDown.BackColor = BackColor;
+                item.DropDown.Renderer = new ToolStripProfessionalRenderer(new MenuColors());
+            }
+            menu.Items.Add(item);
+            return item;
+        }
+
+        private void OpenMenu(Control button, Action<ContextMenuStrip> populate)
+        {
+            CloseMenu();
+            popup = new ContextMenuStrip
+            {
+                ShowImageMargin = false, BackColor = BackColor, ForeColor = ClassroomButton.TextColor,
+                Font = menuFont,
+                Renderer = new ToolStripProfessionalRenderer(new MenuColors())
+            };
+            populate(popup);
+            if (SystemInformation.IsMenuAnimationEnabled)
+                popup.Opacity = .65;
+            if (vertical)
+            {
+                Rectangle work = Screen.FromControl(button).WorkingArea;
+                bool nearRight = Left + Width / 2 > work.Left + work.Width / 2;
+                popup.Show(button, new Point(nearRight ? -3 : button.Width + 3, 0),
+                    nearRight ? ToolStripDropDownDirection.Left : ToolStripDropDownDirection.Right);
+            }
+            else
+                popup.Show(button, new Point(0, -4), ToolStripDropDownDirection.AboveRight);
+            if (popup.Opacity < 1) fade.Start();
+        }
+
+        private void CloseMenu()
+        {
+            if (popup == null) return;
+            fade.Stop();
+            var closing = popup;
+            popup = null;
+            closing.Dispose();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                CloseMenu();
+                fade.Dispose();
+                refresh.Dispose();
+                tips.Dispose();
+                barFont?.Dispose();
+                menuFont.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        private sealed class MenuColors : ProfessionalColorTable
+        {
+            public override Color ToolStripDropDownBackground => Color.FromArgb(26, 37, 52);
+            public override Color MenuBorder => Color.FromArgb(92, 121, 143);
+            public override Color MenuItemBorder => Color.FromArgb(99, 153, 190);
+            public override Color MenuItemSelected => Color.FromArgb(53, 82, 105);
+            public override Color MenuItemSelectedGradientBegin => MenuItemSelected;
+            public override Color MenuItemSelectedGradientEnd => MenuItemSelected;
+            public override Color SeparatorDark => Color.FromArgb(69, 94, 116);
+            public override Color SeparatorLight => ToolStripDropDownBackground;
+        }
+    }
+}

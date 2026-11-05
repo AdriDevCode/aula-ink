@@ -347,18 +347,22 @@ namespace gInk
 			return "";
 		}
 
+        internal static string FindLanguageFile(string name)
+        {
+            string filename = Path.Combine(Program.RunningFolder, "lang", name + ".txt");
+            if (File.Exists(filename))
+                return filename;
+            filename = Path.Combine(Program.ProgramFolder, "lang", name + ".txt");
+            return File.Exists(filename) ? filename : null;
+        }
+
         public void LoadLocalFile(string loname)
         {
             //
             LoadLocalStream(new StreamReader(new MemoryStream(Encoding.UTF8.GetBytes(Properties.Resources.en_us))));
                         
-            string filename = "./lang/" + loname + ".txt";
-
-            if (!File.Exists(filename))
-                filename = Program.RunningFolder + "lang/" + loname + ".txt";
-            if (!File.Exists(filename))
-                filename = Program.ProgramFolder + "lang/" + loname + ".txt";
-            if (!File.Exists(filename))
+            string filename = FindLanguageFile(loname);
+            if (filename == null)
                 return;
             FileStream fini = new FileStream(filename, FileMode.Open);
             Console.WriteLine($"Loading Language from {filename} ({fini.Length} Bytes)");

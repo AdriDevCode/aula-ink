@@ -1,0 +1,169 @@
+﻿param([Parameter(Mandatory=$true)][string]$Executable,[string]$VisualOutput)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+[Windows.Forms.Application]::SetUnhandledExceptionMode([Windows.Forms.UnhandledExceptionMode]::ThrowException)
+$bin = Split-Path -Parent (Resolve-Path -LiteralPath $Executable).Path
+[void][Reflection.Assembly]::LoadFrom((Join-Path $bin 'Microsoft.Ink.dll'))
+$assembly = [Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $Executable).Path)
+$mode = $assembly.GetType('gInk.ClassroomSurface')
+if (!$mode) { throw 'ClassroomSurface is missing from this executable.' }
+function Assert($condition, [string]$message) { if (!$condition) { throw $message } }
+$program = $assembly.GetType('gInk.Program')
+$config = Join-Path ([IO.Path]::GetTempPath()) ('AulaInkSmoke-' + [guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory $config)
+Get-ChildItem -LiteralPath $bin -File | Where-Object Extension -In '.ini','.png','.apng','.gif','.ico' | Copy-Item -Destination $config
+$program.GetField('ProgramFolder').SetValue($null, $bin.Replace('\', '/') + '/')
+$program.GetField('RunningFolder').SetValue($null, $config.Replace('\', '/') + '/')
+$root = [Activator]::CreateInstance($assembly.GetType('gInk.Root'))
+$root.AlwaysHideToolbar = $false
+$root.DirectX = $false
+try {
+    $root.StartInk()
+    $collection = $root.FormCollection
+    $dark = [Enum]::Parse($mode, 'Dark')
+    $white = [Enum]::Parse($mode, 'White')
+    $desk = [Enum]::Parse($mode, 'Desktop')
+    $collection.SetClassroomSurface($dark)
+    $collection.UseClassroomPen(0, $false)
+    $metrics = New-Object Microsoft.Ink.TabletPropertyMetrics
+    $metrics.Minimum = 0
+    $metrics.Maximum = 4096
+    $metrics.Resolution = 1
+    $metrics.Units = [Microsoft.Ink.TabletPropertyMetricUnit]::Default
+    $description = New-Object Microsoft.Ink.TabletPropertyDescriptionCollection
+    foreach ($id in @([Microsoft.Ink.PacketProperty]::X, [Microsoft.Ink.PacketProperty]::Y, [Microsoft.Ink.PacketProperty]::NormalPressure)) {
+        [void]$description.Add([Microsoft.Ink.TabletPropertyDescription]::new($id, $metrics))
+    }
+    $packets = [int[]]@(200, 200, 400, 900, 500, 3000, 1800, 900, 1200)
+    $stroke = $collection.IC.Ink.CreateStroke($packets, $description)
+    $stroke.DrawingAttributes = $collection.IC.DefaultDrawingAttributes.Clone()
+    $palette = $assembly.GetType('gInk.ClassroomPalette')
+    $palette.GetMethod('MarkStroke').Invoke($null, [object[]]@($stroke))
+    $saved = Join-Path $config 'classroom.strokes.txt'
+    $collection.SaveStrokes($saved)
+    Assert (Test-Path -LiteralPath $saved) 'The stroke file was not saved.'
+    $darkInk = $stroke.DrawingAttributes.Color.ToArgb()
+    $flags = [Reflection.BindingFlags]'Instance,NonPublic'
+    [void]$collection.GetType().GetMethod('SaveUndoStrokes', $flags).Invoke($collection, $null)
+    $history = $root.UndoP
+    $collection.SetClassroomSurface($white)
+    Assert ($collection.IC.Ink.Strokes.Count -eq 1 -and !$stroke.Deleted) 'The mode switch edited ink.'
+    Assert ($root.UndoP -eq $history) 'The mode switch added an undo checkpoint.'
+    Assert ($stroke.DrawingAttributes.Color.ToArgb() -eq $darkInk) 'The mode switch rewrote stored color.'
+    Assert ($collection.IC.DefaultDrawingAttributes.Color.ToArgb() -ne $darkInk) 'The palette did not adapt.'
+    Assert ($palette.GetMethod('DisplayColor').Invoke($null, [object[]]@($stroke, $white)).ToArgb() -ne $darkInk) 'Existing palette ink did not adapt.'
+    foreach ($pair in @(@($white, '#FAFCFF'), @($dark, '#141D29'))) {
+        $collection.SetClassroomSurface($pair[0])
+        $bitmap = [Drawing.Bitmap]::new(60, 60)
+        try {
+            $root.FormDisplay.DrawStrokes($bitmap, $false)
+            $expected = [Drawing.ColorTranslator]::FromHtml($pair[1])
+            Assert ($bitmap.GetPixel(0, 0).ToArgb() -eq $expected.ToArgb()) 'The snapshot did not use the board background.'
+        } finally { $bitmap.Dispose() }
+    }
+    $root.UndoInk()
+    Assert ($collection.IC.Ink.Strokes.Count -eq 0) 'Undo did not remove the last stroke.'
+    $root.RedoInk()
+    Assert ($collection.IC.Ink.Strokes.Count -eq 1) 'Redo did not restore the last stroke.'
+    $collection.IC.Ink.DeleteStrokes()
+    $collection.LoadStrokes($saved)
+    Assert ($collection.IC.Ink.Strokes.Count -eq 1) 'The saved stroke could not be reopened.'
+    $loaded = $collection.IC.Ink.Strokes[0]
+    Assert (($loaded.GetPacketData() -join ',') -eq ($packets -join ',')) 'The stroke file lost pressure packets.'
+    Assert ($loaded.PacketDescription -contains [Microsoft.Ink.PacketProperty]::NormalPressure) 'Pressure metadata was not restored.'
+    Assert ($loaded.DrawingAttributes.Color.ToArgb() -eq $darkInk) 'Reopening changed the stored color.'
+    Assert ($palette.GetMethod('DisplayColor').Invoke($null, [object[]]@($loaded, $white)).ToArgb() -ne $darkInk) 'Reopening lost the adaptive color.'
+    $collection.SetClassroomSurface($white)
+    $root.SnapshotBasePath = $config
+    $snapshot = Join-Path $config 'board.png'
+    $display = $root.FormDisplay
+    $display.SnapShot([Drawing.Rectangle]::new($display.Left + 100, $display.Top + 100, 120, 80), $snapshot)
+    $snapshotImage = [Drawing.Bitmap]::new($snapshot)
+    try {
+        Assert ($snapshotImage.Width -eq 120 -and $snapshotImage.Height -eq 80) 'The captured board region changed size.'
+        Assert ($snapshotImage.GetPixel(0, 0).ToArgb() -eq [Drawing.ColorTranslator]::FromHtml('#FAFCFF').ToArgb()) 'The PNG did not capture the board.'
+    } finally { $snapshotImage.Dispose() }
+
+    $collection.SetClassroomSurface($desk)
+    Assert ($collection.IC.Ink.Strokes.Count -eq 1) 'Returning to the desktop removed a stroke.'
+    $toolbar = $root.ClassroomBar
+    Assert ($toolbar.Visible) 'The classroom toolbar is not visible.'
+    function Get-Button($name) { $toolbar.Controls.Find($name, $true)[0] }
+    foreach ($name in @('Escritorio', 'Oscura', 'Blanca', 'Cursor', 'Lápiz', 'Resaltar', 'Borrador', 'Formas', 'Texto', 'Deshacer', 'Más', 'Ayuda')) {
+        Assert ($null -ne (Get-Button $name)) "Missing control: $name"
+    }
+    (Get-Button 'Blanca').PerformClick()
+    Assert ($collection.ClassroomMode -eq $white) 'The white board button did not select the white board.'
+    (Get-Button 'Cursor').PerformClick()
+    Assert ($root.PointerMode -and $collection.ClassroomMode -eq $desk -and $toolbar.Visible) 'Pointer did not make the desktop accessible.'
+    $styleMethod = $collection.GetType().GetMethod('GetWindowLong', [Reflection.BindingFlags]'Static,NonPublic')
+    $style = $styleMethod.Invoke($null, [object[]]@($collection.Handle, -20))
+    Assert (($style -band 0x20) -eq 0x20) 'The input window did not become click-through.'
+    (Get-Button 'Lápiz').PerformClick()
+    $style = $styleMethod.Invoke($null, [object[]]@($collection.Handle, -20))
+    Assert (($style -band 0x20) -eq 0) 'The input window still allows clicks through while drawing.'
+    Assert (!$root.PointerMode -and $root.ToolSelected -eq 0) 'Pencil did not return to freehand input.'
+    $collection.SetClassroomSurface($dark)
+    [Windows.Forms.Application]::DoEvents()
+    if ($VisualOutput) {
+        $image = [Drawing.Bitmap]::new($toolbar.Width, $toolbar.Height)
+        try {
+            $toolbar.DrawToBitmap($image, [Drawing.Rectangle]::new(0, 0, $toolbar.Width, $toolbar.Height))
+            $image.Save($VisualOutput, [Drawing.Imaging.ImageFormat]::Png)
+        } finally { $image.Dispose() }
+    }
+    $work = [Windows.Forms.Screen]::FromRectangle($toolbar.Bounds).WorkingArea
+    Assert ($work.Right - $toolbar.Right -lt 35 -and $work.Bottom - $toolbar.Bottom -lt 35) 'The toolbar does not start in the lower-right corner.'
+    $wideSize = $toolbar.Size
+    $orientation = Get-Button 'Cambiar orientación'
+    Assert ($null -ne $orientation) 'Missing horizontal/vertical switch.'
+    $orientation.PerformClick()
+    Assert ($toolbar.Height -gt $wideSize.Height -and $toolbar.Width -lt 100) 'The vertical toolbar is not narrow.'
+    Assert ((Get-Button 'Blanca').Visible -and (Get-Button 'Lápiz').Visible) 'The vertical toolbar lost essential controls.'
+    (Get-Button 'Blanca').PerformClick()
+    Assert ($collection.ClassroomMode -eq $white) 'The vertical toolbar cannot switch boards.'
+    if ($VisualOutput) {
+        $verticalImage = [Drawing.Bitmap]::new($toolbar.Width, $toolbar.Height)
+        try {
+            $toolbar.DrawToBitmap($verticalImage, [Drawing.Rectangle]::new(0, 0, $toolbar.Width, $toolbar.Height))
+            $verticalImage.Save(([IO.Path]::ChangeExtension($VisualOutput, 'vertical.png')), [Drawing.Imaging.ImageFormat]::Png)
+        } finally { $verticalImage.Dispose() }
+    }
+    $orientation.PerformClick()
+    Assert ($toolbar.Size -eq $wideSize) 'The toolbar did not return to the horizontal layout.'
+    $expandedWidth = $toolbar.Width
+    (Get-Button 'Minimizar barra').PerformClick()
+    Assert ($toolbar.Width -lt $expandedWidth -and (Get-Button 'Aula Ink').Visible) 'The toolbar did not collapse.'
+    (Get-Button 'Aula Ink').PerformClick()
+    Assert ($toolbar.Width -eq $expandedWidth -and (Get-Button 'Lápiz').Visible) 'The toolbar did not expand.'
+    $filter = [Activator]::CreateInstance($assembly.GetType('gInk.TestMessageFilter'), [object[]]@($root))
+    $message = [Windows.Forms.Message]::Create([IntPtr]::Zero, 0x0312, [IntPtr]::Zero, [IntPtr]::Zero)
+    [void]$filter.PreFilterMessage([ref]$message)
+    Assert (!$toolbar.Visible -and $collection.Visible) 'The hotkey did not hide only the toolbar.'
+    [void]$filter.PreFilterMessage([ref]$message)
+    Assert ($toolbar.Visible) 'The same hotkey did not restore the toolbar.'
+    [void]$root.GetType().GetMethod('UseLegacyToolbar', $flags).Invoke($root, [object[]]@($true))
+    Assert (!$toolbar.Visible -and $collection.gpButtons.Visible) 'The original toolbar could not be opened.'
+    [void]$root.GetType().GetMethod('UseLegacyToolbar', $flags).Invoke($root, [object[]]@($false))
+    Assert ($toolbar.Visible -and !$collection.gpButtons.Visible) 'The original toolbar overlapped Aula Ink.'
+    $root.StopInk()
+    Assert (!$toolbar.Visible) 'The toolbar was left on the screen.'
+    $root.StartInk()
+    Assert ($root.ClassroomBar.Visible) 'The toolbar did not reopen.'
+    $root.ReinitForms = $true
+    [void]$root.GetType().GetMethod('OpenClassroomOptions', $flags).Invoke($root, $null)
+    Assert ($root.FormOptions.Visible) 'Opening Settings after reinitialization failed.'
+    $root.FormOptions.Hide()
+    $root.StartInk()
+    Assert ($root.ClassroomBar.Visible) 'The toolbar did not return after Settings.'
+    $root.StopInk()
+    Assert ($null -eq $root.FormCollection) 'Canvas reinitialization did not release the previous canvas.'
+    $root.StartInk()
+    Assert ($root.ClassroomBar.Visible) 'A recreated canvas lost the toolbar.'
+    $root.ReinitForms = $false
+    'PASS: native toolbar, surface switching, adaptive ink, round-trip with synthetic pressure, PNG capture, pointer, orientation, collapse, shortcut, undo/redo, original toolbar, settings with reinitialization, and restart'
+} finally {
+    if ($root.FormCollection -and $root.FormCollection.Visible) { $root.StopInk() }
+    $root.trayIcon.Dispose()
+}

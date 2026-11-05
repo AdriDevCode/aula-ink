@@ -114,6 +114,11 @@ namespace gInk
                 }
                 else
                 {
+                    if (m.Msg == 0x0312 && !Root.LegacyToolbar)
+                    {
+                        Root.ToggleClassroomBarShortcut();
+                        return true;
+                    }
                     bool activePointer = (m.Msg == 0x0312 && (Root.FormCollection != null && Root.FormCollection.Visible));
                     Root.callshortcut();
                     if (activePointer)           // StartInkingMsg is received twice, therefore we have to froce pointerMode at that time...
@@ -138,6 +143,46 @@ namespace gInk
 
     public class Root
     {
+        public ClassroomToolbar ClassroomBar { get; private set; }
+        internal ClassroomSurface Surface = ClassroomSurface.Dark;
+        internal bool LegacyToolbar { get; private set; }
+
+        internal void UseLegacyToolbar(bool legacy)
+        {
+            LegacyToolbar = legacy;
+            FormCollection.gpButtons.Visible = legacy;
+            if (legacy)
+            {
+                ClassroomBar?.Suspend();
+                if (PointerMode)
+                    FormButtonHitter.Show();
+                UnDock();
+            }
+            else
+            {
+                FormButtonHitter.Hide();
+                ClassroomBar?.Reveal();
+            }
+            UponAllDrawingUpdate = true;
+        }
+
+        internal void ToggleClassroomBarShortcut()
+        {
+            if (FormCollection == null || !FormCollection.Visible)
+                StartInk();
+            else
+                ClassroomBar?.ToggleVisibility();
+        }
+
+        internal void OpenClassroomOptions()
+        {
+            // The options dialog reads clip art and other state from the canvas.
+            StopInk(keepCanvas: true);
+            OnOptions(this, EventArgs.Empty);
+        }
+
+        internal void ExitClassroom() => OnExit(this, EventArgs.Empty);
+
         public Local Local = new Local();
         public const int MaxPenCount = 20;
         public const int MaxDisplayedPens = 10;
@@ -525,6 +570,11 @@ namespace gInk
 				Hotkey_Pens[p] = new Hotkey();
 
 			trayMenu = new ContextMenu();
+            trayMenu.MenuItems.Add("Abrir barra de Aula Ink", (sender, args) =>
+            {
+                StartInk();
+                UseLegacyToolbar(false);
+            });
 			trayMenu.MenuItems.Add(Local.MenuEntryAbout + "...", OnAbout);
 			trayMenu.MenuItems.Add(Local.MenuEntryOptions + "...", OnOptions);
 			trayMenu.MenuItems.Add("-");
@@ -558,7 +608,7 @@ namespace gInk
 
             Size size = SystemInformation.SmallIconSize;
 			trayIcon = new NotifyIcon();
-			trayIcon.Text = "ppInk";
+			trayIcon.Text = "Aula Ink";
 			trayIcon.ContextMenu = trayMenu;
 			trayIcon.Visible = true;
 			trayIcon.MouseClick += TrayIcon_Click;
@@ -669,7 +719,18 @@ namespace gInk
 			FormCollection.ButtonsEntering = 1;
 			FormDisplay.Show();
 			FormCollection.Show();
-			FormDisplay.DrawButtons(true);
+            if (ClassroomBar == null)
+            {
+                ClassroomBar = new ClassroomToolbar(this);
+                FormCollection.UseClassroomPen(0, false);
+            }
+            else if (!LegacyToolbar)
+                FormCollection.UseClassroomPen(FormCollection.ClassroomSlot, FormCollection.ClassroomHighlighter);
+            UseLegacyToolbar(LegacyToolbar);
+            FormDisplay.ClearCanvus();
+            FormDisplay.DrawStrokes();
+            FormDisplay.DrawButtons(true);
+            FormDisplay.UpdateFormDisplay(true);
 
             for (int i = 0; i < UndoStrokes.Length; i++)
                 UndoStrokes[i] = null;
@@ -679,17 +740,26 @@ namespace gInk
 
             SetForegroundWindow(FormCollection.Handle);
         }
-        public void StopInk()
+        public void StopInk() => StopInk(keepCanvas: false);
+
+        private void StopInk(bool keepCanvas)
 		{
+            ClassroomBar?.Suspend();
             FormCollection.Initializing = true;
             try { FormCollection.Hide(); FormCollection.tiSlide.Enabled = false; } catch { }
             try { FormDisplay.Hide(); FormDisplay.timer1.Enabled = false; } catch { }
 			try { FormButtonHitter.Hide(); FormButtonHitter.timer1.Enabled = false; } catch { }
 
 
-            if (ReinitForms)
+            if (ReinitForms && !keepCanvas)
             {
+                if (ClassroomBar != null)
+                    ClassroomBar.Owner = null;
+                FormCollection.IC.Dispose();
+                FormCollection.Dispose();
                 FormCollection = null;
+                FormButtonHitter?.Dispose();
+                FormButtonHitter = null;
             }
             //  The FormCollection is destroyed, therefore all following calls to the form and its controls will not hit
             try
@@ -891,8 +961,13 @@ namespace gInk
 
             FormDisplay.DrawBorder(false);
 			FormCollection.ToThrough();
-			FormButtonHitter.Show();
-            FormButtonHitter.timer1_Tick(null,null); // Force Size recomputation for alt+tab processing
+            if (LegacyToolbar)
+            {
+                FormButtonHitter.Show();
+                FormButtonHitter.timer1_Tick(null, null);
+            }
+            else if (Surface != ClassroomSurface.Desktop)
+                FormCollection.SetClassroomSurface(ClassroomSurface.Desktop);
             if (ColorPickerMode)
                 FormCollection.StartStopPickUpColor(0);
             FormCollection.SpotLightTemp = false;
@@ -2715,11 +2790,12 @@ namespace gInk
             //ReadOptions("pens.ini");
             //ReadOptions("config.ini");
             //ReadOptions("hotkeys.ini");
-            if (FormOptions == null)
-                FormOptions = new FormOptions(this);
-            //if (FormDisplay != null || FormCollection != null)
-            if (FormDisplay.Visible|| FormCollection.Visible)
+            if (FormDisplay?.Visible == true || FormCollection?.Visible == true)
                 return;
+            if (FormCollection == null)
+                FormCollection = new FormCollection(this);
+            if (FormOptions == null || FormOptions.IsDisposed)
+                FormOptions = new FormOptions(this);
 			FormOptions.Show();
 		}
 
@@ -2755,6 +2831,11 @@ namespace gInk
 			Local.LoadLocalFile(filename);
 
 			trayMenu.MenuItems.Clear();
+            trayMenu.MenuItems.Add("Abrir barra de Aula Ink", (sender, args) =>
+            {
+                StartInk();
+                UseLegacyToolbar(false);
+            });
 			trayMenu.MenuItems.Add(Local.MenuEntryAbout + "...", OnAbout);
 			trayMenu.MenuItems.Add(Local.MenuEntryOptions + "...", OnOptions);
 			trayMenu.MenuItems.Add("-");

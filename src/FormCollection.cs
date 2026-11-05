@@ -1532,7 +1532,7 @@ namespace gInk
                 if (Root.FormDisplay == null || !Root.FormDisplay.Visible)
                     return;
 
-                if (!Root.AltTabPointer || DateTime.Now < Root.PointerChangeDate)
+                if (!Root.LegacyToolbar || !Root.AltTabPointer || DateTime.Now < Root.PointerChangeDate)
                     return;
 
                 if (msg.WParam == IntPtr.Zero)      // WParam = 0 => losing Focus ; WParam = 1 => Getting Focus
@@ -1699,6 +1699,7 @@ namespace gInk
 
         private void setStrokeProperties(ref Stroke st, int FilledSelected)
         {
+            ClassroomPalette.MarkStroke(st);
             try { st.ExtendedProperties.Remove(Root.ISSTROKE_GUID); } catch { }
             try { st.ExtendedProperties.Remove(Root.ISFILLEDCOLOR_GUID); } catch { }
             try { st.ExtendedProperties.Remove(Root.ISFILLEDOUTSIDE_GUID); } catch { }
@@ -2991,7 +2992,10 @@ namespace gInk
                 e.Stroke.DrawingAttributes.Width = Root.PixelToHiMetric(1);
             }
             else if (Root.ToolSelected == Tools.Hand)
-                e.Stroke.ExtendedProperties.Add(Root.ISSTROKE_GUID, true); // we set the ISTROKE_GUID in order to draw the inprogress as a line
+            {
+                ClassroomPalette.MarkStrokeWithAttributes(e.Stroke, IC.DefaultDrawingAttributes);
+                e.Stroke.ExtendedProperties.Add(Root.ISSTROKE_GUID, true);
+            }
             else
                 e.Stroke.ExtendedProperties.Add(Root.ISHIDDEN_GUID, true); // Others should be hidden.
 
@@ -5383,7 +5387,8 @@ namespace gInk
             else if (ButtonsEntering != 0)
             {
                 // add a background if required at opening but not when snapping is in progress
-                if ((Root.Snapping == 0) && (IC.Ink.Strokes.Count == 0))
+                if (ClassroomMode == ClassroomSurface.Legacy &&
+                    Root.Snapping == 0 && IC.Ink.Strokes.Count == 0)
                 {
                     if ((Root.BoardAtOpening == 1) || (Root.BoardAtOpening == 4 && Root.BoardSelected == 1)) // White
                         AddBackGround(255, 255, 255, 255);
@@ -6294,6 +6299,7 @@ namespace gInk
                 if (rst >= 0)
                 {
                     Root.BoardSelected = rst;
+                    Root.Surface = ClassroomSurface.Legacy;
                 }
                 else
                     return;
@@ -6302,18 +6308,19 @@ namespace gInk
             Root.FormCollection.IC.Ink.DeleteStrokes();
             InprogressSelection = null;
             StrokesSelection.Clear();
-            if (Root.BoardSelected == 1) // White
-                AddBackGround(255, 255, 255, 255);
-            else if (Root.BoardSelected == 2) // Customed
-                AddBackGround(Root.Gray1[0], Root.Gray1[1], Root.Gray1[2], Root.Gray1[3]);
-            else if (Root.BoardSelected == 3) // Black
-                AddBackGround(255, 0, 0, 0);
+            if (ClassroomMode == ClassroomSurface.Legacy)
+            {
+                if (Root.BoardSelected == 1)
+                    AddBackGround(255, 255, 255, 255);
+                else if (Root.BoardSelected == 2)
+                    AddBackGround(Root.Gray1[0], Root.Gray1[1], Root.Gray1[2], Root.Gray1[3]);
+                else if (Root.BoardSelected == 3)
+                    AddBackGround(255, 0, 0, 0);
+            }
             SaveUndoStrokes();
             // transferred from ClearInk to prevent some blinking
-            if (Root.BoardSelected == 0)
-            {
-                Root.FormDisplay.ClearCanvus();
-            }
+            Root.FormDisplay.ClearCanvus();
+            Root.FormDisplay.DrawStrokes();
             Root.FormDisplay.DrawButtons(true);
             Root.FormDisplay.UpdateFormDisplay(true);
         }

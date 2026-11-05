@@ -1225,21 +1225,26 @@ namespace gInk
 			}
 		}
 
-		private void comboLanguage_SelectedIndexChanged(object sender, EventArgs e)
-		{
-			if (comboLanguage.Text != Root.Local.GetLanguagenameByFilename(Root.Local.CurrentLanguageFile))
-			{
-				Root.ChangeLanguage(Root.Local.GetFilenameByLanguagename(comboLanguage.Text));
-				FormOptions_LocalReload();
-			}
-            String local, st;
-            using (var f = new StreamReader("lang/" + Root.Local.CurrentLanguageFile + ".txt"))
-                local = f.ReadToEnd();
-            using (var f = new StreamReader("lang/en-us.txt"))
-                st = Root.CompleteConfig(f.ReadToEnd(), "\n" + local);
-            if (st != "" && MessageBox.Show("The translation file seems to not include all the required translation. Do you want to add the missing entries ?", Root.Local.CurrentLanguageFile, MessageBoxButtons.YesNo) == DialogResult.Yes)
-                using(var f = new StreamWriter("lang/" + Root.Local.CurrentLanguageFile + ".txt"))
-                    f.Write(local + "\n" + st);
+        private void comboLanguage_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            string language = Root.Local.GetFilenameByLanguagename(comboLanguage.Text);
+            if (string.IsNullOrEmpty(language) || language == Root.Local.CurrentLanguageFile)
+                return;
+
+            Root.ChangeLanguage(language);
+            FormOptions_LocalReload();
+            string translation = Local.FindLanguageFile(language);
+            string baseline = Local.FindLanguageFile("en-us");
+            if (translation == null || baseline == null)
+                return;
+
+            string local = File.ReadAllText(translation);
+            string missing = Root.CompleteConfig(File.ReadAllText(baseline), "\n" + local);
+            string editable = Path.Combine(Program.RunningFolder, "lang", language + ".txt");
+            if (missing != "" && File.Exists(editable) &&
+                MessageBox.Show("¿Quieres agregar a este idioma las entradas que faltan?", comboLanguage.Text,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                File.WriteAllText(editable, local + "\n" + missing);
         }
 
         private void InverseWheelCb_CheckedChanged(object sender, EventArgs e)

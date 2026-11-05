@@ -8,7 +8,7 @@
     <OutputType>WinExe</OutputType>
     <AppDesignerFolder>Properties</AppDesignerFolder>
     <RootNamespace>gInk</RootNamespace>
-    <AssemblyName>ppInk</AssemblyName>
+    <AssemblyName>AulaInk</AssemblyName>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
@@ -108,6 +108,10 @@
     <Compile Include="Apng\Helper.cs" />
     <Compile Include="Apng\Frame.cs" />
     <Compile Include="BuildTimestamp.cs" />
+    <Compile Include="ClassroomPalette.cs" />
+    <Compile Include="ClassroomToolbar.cs" />
+    <Compile Include="ClassroomButton.cs" />
+    <Compile Include="FormCollection.Classroom.cs" />
     <Compile Include="CallForm.cs">
       <SubType>Form</SubType>
     </Compile>

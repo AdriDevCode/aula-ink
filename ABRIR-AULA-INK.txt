@@ -1,0 +1,26 @@
+Aula Ink 0.1.0 · Pizarra portable para Windows x64
+
+Abre AulaInk.exe desde la carpeta extraída. Mantén junto al ejecutable los
+archivos y la carpeta lang. La pizarra aparece al iniciar.
+
+• Escritorio dibuja sobre las ventanas abiertas. Cursor deja pasar los clics
+  a la aplicación de debajo. Lápiz recupera la escritura.
+• Oscura y Blanca conservan la página y adaptan los colores de la paleta.
+• Elige tinta y grosor en la fila superior. Resaltar usa tinta translúcida.
+• Formas contiene línea, flecha, rectángulo, elipse y más.
+• Más contiene páginas, capturas, archivos y herramientas avanzadas.
+  Para capturar, arrastra una región y pulsa Esc si quieres cancelar.
+• La barra arranca abajo a la derecha. Arrastra el asa de puntos para moverla.
+• Usa el icono de orientación junto al − para alternar horizontal y vertical.
+• El botón − pliega la barra. Pulsa Aula Ink para recuperar las herramientas.
+• Ctrl + Alt + G oculta la barra. Pulsa el mismo atajo para mostrarla otra vez.
+  Para ocultar también la pizarra, usa Más > Volver al escritorio y ocultar pizarra.
+• La barra original de ppInk sigue disponible en Más > Herramientas avanzadas.
+  Vuelve a la barra de Aula Ink desde el menú de su icono de la bandeja.
+
+Los archivos de trazos mantienen el formato de ppInk.
+Si tu lápiz digital entrega presión a Windows Ink, el motor utiliza sus datos.
+La presión física depende de la tableta y de su controlador.
+
+Aula Ink es un fork de ppInk, de pubpub-zz, basado en gInk de Weizhi Nai.
+Consulta license.txt para la licencia MIT del proyecto original.
