@@ -5005,30 +5005,32 @@ namespace gInk
                 return;
 
             DrawingAttributes attributes = IC.DefaultDrawingAttributes;
-            Point width = new Point(Root.EraserMode ? 60 : (int)attributes.Width, 0);
+            Point zero = Point.Empty, width = new Point(Root.EraserMode ? 60 : (int)attributes.Width, 0);
+            IC.Renderer.InkSpaceToPixel(Root.FormDisplay.gOneStrokeCanvus, ref zero);
             IC.Renderer.InkSpaceToPixel(Root.FormDisplay.gOneStrokeCanvus, ref width);
-            int diameter = Math.Max(width.X, 2);
-            using (var bitmap = (Bitmap)Properties.Resources._null.Clone())
-            using (var graphics = Graphics.FromImage(bitmap))
-            using (var brush = new SolidBrush(Root.EraserMode ? Color.Black : attributes.Color))
+            int diameter = Math.Min(200, Math.Max(width.X - zero.X, 4));
+            Color ink = Root.EraserMode ? Color.Black : Color.FromArgb(255, attributes.Color);
+            // A thin ring of the opposite brightness keeps the tip visible on any board: dark ink on
+            // the dark board, white ink on a white slide, a custom color on a photo...
+            double luminance = (0.299 * ink.R + 0.587 * ink.G + 0.114 * ink.B) / 255;
+            Color ring = luminance < 0.55 ? Color.White : Color.FromArgb(255, 24, 32, 44);
+            int size = diameter + 6;
+            using (var bitmap = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
             {
-                graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                int x = bitmap.Width / 2, y = bitmap.Height / 2;
-                graphics.FillEllipse(brush, x - diameter / 2, y - diameter / 2, diameter, diameter);
-                if (diameter <= 5)
+                using (var graphics = Graphics.FromImage(bitmap))
+                using (var brush = new SolidBrush(ink))
+                using (var border = new Pen(ring, 1.5f))
                 {
-                    using (var border = new Pen(Color.FromArgb(50, 128, 128, 128), 2))
-                    {
-                        diameter += 6;
-                        graphics.DrawEllipse(border, x - diameter / 2, y - diameter / 2, diameter, diameter);
-                    }
+                    // Opaque pixels only: Windows cursors draw partial transparency as a dark blot.
+                    graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+                    graphics.FillEllipse(brush, 3, 3, diameter - 1, diameter - 1);
+                    graphics.DrawEllipse(border, 2, 2, diameter + 1, diameter + 1);
                 }
-                System.Windows.Forms.Cursor previous = IC.Cursor;
-                IC.Cursor = CreateCursorFromBitmap(bitmap);
-                if (Equals(previous?.Tag, 2))
-                    previous.Dispose();
+                SetOwnedCursor(bitmap, ref penCursorHandle);
             }
         }
+
+        private IntPtr penCursorHandle = IntPtr.Zero;
 
         short LastESCStatus = 0;
         int ZoomX = -1;

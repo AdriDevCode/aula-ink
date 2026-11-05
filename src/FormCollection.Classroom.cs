@@ -28,7 +28,12 @@ namespace gInk
             if (surface != ClassroomSurface.Desktop && Root.PointerMode)
                 RestoreClassroomPen(false);
             if (Root.CurrentPen >= 0)
+            {
                 ClassroomPalette.RefreshColor(IC.DefaultDrawingAttributes, surface);
+                // The pen tip shows the ink color: white ink on the dark board needs a white tip.
+                if (!Root.PointerMode)
+                    RefreshClassroomCursor();
+            }
             Root.UponAllDrawingUpdate = true;
             Root.ClassroomBar?.RefreshState();
         }

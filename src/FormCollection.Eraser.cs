@@ -339,20 +339,30 @@ namespace gInk
                     using (var dot = new SolidBrush(Color.FromArgb(255, 24, 32, 44)))
                         g.FillRectangle(dot, c - 1, c - 1, 2, 2);
                 }
-                IntPtr handle = CreateRawCursor(bitmap, size / 2, size / 2);
-                if (handle == IntPtr.Zero)
-                {
-                    IC.Cursor = System.Windows.Forms.Cursors.Cross;
-                    return;
-                }
-                System.Windows.Forms.Cursor previous = IC.Cursor;
-                IC.Cursor = new System.Windows.Forms.Cursor(handle);
-                if (Equals(previous?.Tag, 2))
-                    previous.Dispose();
-                if (eraserCursorHandle != IntPtr.Zero)
-                    DestroyIcon(eraserCursorHandle);
-                eraserCursorHandle = handle;
+                SetOwnedCursor(bitmap, ref eraserCursorHandle);
             }
+        }
+
+        /// <summary>
+        /// Shows <paramref name="bitmap"/> as the board cursor (hot spot in the center) and frees the
+        /// previous cursor kept in <paramref name="slot"/>. Built with CreateIconIndirect: no resizing,
+        /// and the colors are kept (WinForms' Cursor(Stream) turned the white pen tip black).
+        /// </summary>
+        private void SetOwnedCursor(Bitmap bitmap, ref IntPtr slot)
+        {
+            IntPtr handle = CreateRawCursor(bitmap, bitmap.Width / 2, bitmap.Height / 2);
+            if (handle == IntPtr.Zero)
+            {
+                IC.Cursor = System.Windows.Forms.Cursors.Cross;
+                return;
+            }
+            System.Windows.Forms.Cursor previous = IC.Cursor;
+            IC.Cursor = new System.Windows.Forms.Cursor(handle);
+            if (Equals(previous?.Tag, 2))
+                previous.Dispose();
+            if (slot != IntPtr.Zero)
+                DestroyIcon(slot);
+            slot = handle;
         }
 
         /// <summary>

@@ -65,6 +65,22 @@ try {
     Assert (!$root.UponAllDrawingUpdate) 'Changing color while writing asked for a full redraw.'
     Assert ($colorMs -lt 15) "Changing color took $([Math]::Round($colorMs,1)) ms."
 
+    # On the dark board the pen tip must be light (white ink), not the black dot of the desktop.
+    Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class AulaIcon { [DllImport("user32.dll")] public static extern bool DrawIconEx(IntPtr hdc,int x,int y,IntPtr icon,int w,int h,int step,IntPtr brush,int flags); }'
+    $canvas.SetClassroomSurface([Enum]::Parse($assembly.GetType('gInk.ClassroomSurface'), 'Dark'))
+    [void](Call $canvas 'RestoreClassroomPen' @($false))
+    $canvas.UseClassroomPen(0, $false)
+    $tip = [Drawing.Bitmap]::new(64, 64, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
+    try {
+        $g = [Drawing.Graphics]::FromImage($tip)
+        $g.Clear([Drawing.Color]::FromArgb(20, 29, 41))
+        $hdc = $g.GetHdc(); [void][AulaIcon]::DrawIconEx($hdc, 10, 10, $canvas.IC.Cursor.Handle, 0, 0, 0, [IntPtr]::Zero, 3); $g.ReleaseHdc($hdc); $g.Dispose()
+        $brightest = 0
+        for ($y = 10; $y -lt 54; $y++) { for ($x = 10; $x -lt 54; $x++) { $c = $tip.GetPixel($x, $y); $brightest = [Math]::Max($brightest, ($c.R + $c.G + $c.B) / 3) } }
+        Assert ($brightest -gt 200) "The pen tip on the dark board is still dark (brightest pixel $brightest)."
+    } finally { $tip.Dispose() }
+    $canvas.SetClassroomSurface([Enum]::Parse($assembly.GetType('gInk.ClassroomSurface'), 'Desktop'))
+
     # Mouse smoothing: trembling straight line gets calmer, corners of a hand-drawn box stay.
     $noisy = for ($i = 0; $i -le 200; $i++) { [Drawing.Point]::new($i * 40, 5000 + (($i * 7919) % 5 - 2) * 25) }
     $calm = [gInk.FormCollection]::SmoothPoints([Drawing.Point[]]$noisy, 200.0)
@@ -170,7 +186,7 @@ try {
     [void](Call $canvas 'ClassroomPage' @($false))
     Assert ($canvas.PageIndex -eq 0 -and (Get-InkCount) -eq 1) 'The previous page was not reloaded.'
 
-    'PASS: opens in Cursor, quick color change, mouse smoothing that keeps corners, partial and whole-stroke eraser, sweep between samples, eraser undo, Borrar todo with undo/redo, notice, visible text dialog, tool repeat guard, color keeps shape, Cursor round trip, per-page history'
+    'PASS: opens in Cursor, quick color change, light pen tip on the dark board, mouse smoothing that keeps corners, partial and whole-stroke eraser, sweep between samples, eraser undo, Borrar todo with undo/redo, notice, visible text dialog, tool repeat guard, color keeps shape, Cursor round trip, per-page history'
 } finally {
     if ($root.FormCollection -and $root.FormCollection.Visible) { $root.StopInk() }
     $root.trayIcon.Dispose()

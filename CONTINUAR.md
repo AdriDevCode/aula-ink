@@ -4,7 +4,7 @@ Aula Ink es una pizarra portable de **AdriDev** para clases. En Escritorio anota
 
 ## Punto de partida
 
-- **Entrega local 0.1.6 del 5 de noviembre de 2026.** Ejecutable en `release/AulaInk-0.1.6-x64/AulaInk.exe` y ZIP en `release/AulaInk-0.1.6-x64.zip`. El acceso directo «Aula Ink» del escritorio del autor apunta a ese ejecutable. Si faltan en otro equipo, genera ambos con el script de compilación.
+- **Entrega local 0.1.7 del 5 de noviembre de 2026.** Ejecutable en `release/AulaInk-0.1.7-x64/AulaInk.exe` y ZIP en `release/AulaInk-0.1.7-x64.zip`. El acceso directo «Aula Ink» del escritorio del autor apunta a ese ejecutable. Si faltan en otro equipo, genera ambos con el script de compilación.
 - **Rama `aula-ink`.** Las entregas 0.1.4 (borrador nuevo, Borrar todo, barra animada y arreglos de herramientas) y 0.1.5 (arranque en Cursor, color sin retraso, suavizado del ratón) van sobre los cambios de `30fdd73` y `7f6bbee`. `origin` corresponde a ppInk. Aula Ink conserva la [licencia MIT](license.txt) y los créditos de ppInk y gInk. Los cambios propios llevan el crédito de AdriDev.
 - **Uso en clase.** La [guía portable](ABRIR-AULA-INK.txt) se incluye en el ZIP. El [README](readme.md) es el índice público del repositorio.
 - **Entradas para agentes.** Codex y OpenCode tienen [AGENTS.md](AGENTS.md). Claude Code accede a las mismas instrucciones mediante [CLAUDE.md](CLAUDE.md). Desde otro agente, abre la raíz de Aula Ink y lee esta guía. [Reglas de OpenCode](https://opencode.ai/docs/rules/) · [Importaciones en Claude Code](https://code.claude.com/docs/en/memory#share-one-file-with-other-coding-tools)
@@ -17,7 +17,7 @@ Ejecuta desde la raíz de Aula Ink en PowerShell. Si ya usas una copia de esta v
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build-AulaInk.ps1
-$exe = (Resolve-Path -LiteralPath '.\release\AulaInk-0.1.6-x64\AulaInk.exe').Path
+$exe = (Resolve-Path -LiteralPath '.\release\AulaInk-0.1.7-x64\AulaInk.exe').Path
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Smoke-AulaInk.ps1 -Executable $exe
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Classroom-AulaInk.ps1 -Executable $exe
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Measure-AulaInk.ps1 -Executable $exe -RequireNative
@@ -58,6 +58,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Input-AulaI
 
 ## Evidencia de la entrega y pruebas pendientes
 
+- **0.1.7.** Arreglo del puntero del lápiz en la pizarra oscura:
+  - **Qué pasaba.** El puntero se veía como un punto negro sobre la pizarra oscura. Al cambiar de fondo cambiaba la tinta, pero el puntero no se rehacía.
+  - **Cambios.** `SetClassroomSurface` llama ahora a `RefreshClassroomCursor`. `SetPenTipCursor` crea el puntero con `CreateIconIndirect`, el mismo método de `SetOwnedCursor` que usa el borrador, solo con píxeles opacos. El punto lleva un anillo fino de brillo contrario: claro sobre tinta oscura, oscuro sobre tinta clara.
+  - **Prueba.** La prueba del aula dibuja el puntero sobre el fondo oscuro y exige un píxel claro. Falla con 0.1.5 (píxel más claro: 30) y pasa con 0.1.7.
 - **0.1.6.** «Delay» al cambiar de herramienta:
   - **Causa principal.** La barra tomaba el foco al hacer clic. Con un clic real y cero espera, el primer arrastre en la pizarra tras Rojo o Borrador se perdía entero, incluso esperando 200 ms. Ese primer clic solo devolvía el foco a la pizarra. La barra lleva ahora `WS_EX_NOACTIVATE` y responde `MA_NOACTIVATE`. `HandInputToBoard` reactiva la pizarra tras cada acción si no hay Cursor, así PowerPoint también conserva el teclado.
   - **Costo de cada cambio.** `recomputePensSet` reconstruía los 10 iconos ocultos de la barra de ppInk y pedía un redibujo completo: 20–30 ms más unos 12 ms en cada cambio. Ahora se aplaza hasta abrir esa barra (`LegacyPensStale`). `SelectTool` y `SelectPen(-1)` solo redibujan si había una selección visible. Medido a 2560 × 1600, cambiar de herramienta tarda entre 4 y 10 ms, sin redibujo.
