@@ -871,17 +871,45 @@ namespace gInk
             menuImages.Clear();
         }
 
+        private Control menuOwner;
+        private Control dismissedOwner;
+        private DateTime dismissedAt;
+
         private void OpenMenu(Control button, Action<ContextMenuStrip> populate)
         {
+            // The button works as a switch: a second click on it closes its menu. Pressing the
+            // button first closes the menu (a click outside it), then the same click would reopen
+            // it; remember that dismissal for a moment and stop there.
+            if (popup != null && !popup.IsDisposed && popup.Visible && menuOwner == button)
+            {
+                CloseMenu();
+                return;
+            }
+            if (dismissedOwner == button && (DateTime.Now - dismissedAt).TotalMilliseconds < 500)
+            {
+                dismissedOwner = null;
+                return;
+            }
+            dismissedOwner = null;
             CloseMenu();
             toast?.Dismiss();
+            menuOwner = button;
             popup = new ContextMenuStrip
             {
                 ShowImageMargin = true, BackColor = BackColor, ForeColor = ClassroomButton.TextColor,
                 Font = menuFont, ImageScalingSize = new Size(Px(18), Px(18)),
                 Renderer = new MenuRenderer()
             };
-            popup.Closed += (sender, args) => quietUntil = DateTime.Now.AddMilliseconds(350);
+            popup.Closed += (sender, args) =>
+            {
+                quietUntil = DateTime.Now.AddMilliseconds(350);
+                if (args.CloseReason == ToolStripDropDownCloseReason.AppClicked && !button.IsDisposed &&
+                    button.ClientRectangle.Contains(button.PointToClient(Cursor.Position)))
+                {
+                    dismissedOwner = button;
+                    dismissedAt = DateTime.Now;
+                }
+            };
             populate(popup);
             if (SystemInformation.IsMenuAnimationEnabled && Motion)
                 popup.Opacity = .55;

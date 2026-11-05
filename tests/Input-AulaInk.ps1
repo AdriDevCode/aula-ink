@@ -114,7 +114,26 @@ try {
     Assert (!($menu -and $menu.Visible)) 'A bar menu stayed open after clicking the board.'
     Assert ([Windows.Forms.Form]::ActiveForm -ne $bar) 'The bar took the focus.'
 
-    'PASS (real mouse): first press after Lápiz, a color, Borrador, Formas > Rectángulo, Resaltar and Deshacer; menus close; the bar never takes the focus'
+    # Menu buttons work as switches: a second click closes the menu, a third opens it again,
+    # and clicking another menu button switches to that menu.
+    function MenuOpen() { $m = $bar.GetType().GetField('popup', $flags).GetValue($bar); return [bool]($m -and !$m.IsDisposed -and $m.Visible) }
+    function MenuOwner() { return $bar.GetType().GetField('menuOwner', $flags).GetValue($bar) }
+    foreach ($name in 'Más', 'Ayuda', 'Formas') {
+        Click $name; Pump 300
+        Assert (MenuOpen) "The $name menu did not open."
+        Click $name; Pump 400
+        Assert (!(MenuOpen)) "A second click on $name did not close its menu."
+        Click $name; Pump 300
+        Assert (MenuOpen) "A third click on $name did not open its menu again."
+        Click $name; Pump 400
+    }
+    Click 'Más'; Pump 300
+    Click 'Ayuda'; Pump 300
+    Assert ((MenuOpen) -and (MenuOwner).Name -eq 'Ayuda') 'Clicking Ayuda with Más open did not switch menus.'
+    Click 'Ayuda'; Pump 400
+    Assert (!(MenuOpen)) 'The Ayuda menu stayed open.'
+
+    'PASS (real mouse): first press after Lápiz, a color, Borrador, Formas > Rectángulo, Resaltar and Deshacer; menus close and their buttons toggle them; the bar never takes the focus'
 } finally {
     [AulaMouse]::SetCursorPos($saved.X, $saved.Y) | Out-Null
     if ($root.FormCollection -and $root.FormCollection.Visible) { $root.StopInk() }
