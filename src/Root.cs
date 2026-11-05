@@ -181,7 +181,12 @@ namespace gInk
             OnOptions(this, EventArgs.Empty);
         }
 
-        internal void ExitClassroom() => OnExit(this, EventArgs.Empty);
+        internal void ExitClassroom()
+        {
+            // Like the original close button, keep the board in AutoSave.strokes.txt before quitting.
+            FormCollection?.AutoSaveClassroom();
+            OnExit(this, EventArgs.Empty);
+        }
 
         public Local Local = new Local();
         public const int MaxPenCount = 20;
@@ -366,6 +371,10 @@ namespace gInk
         public int ToolSelected = Tools.Hand;        // indicates which tool (Hand,Line,...) is currently selected
         public int FilledSelected = 0;      // indicates which filling (None, Selected color, ...) is currently select
         public bool EraserMode = false;
+        /// <summary>Aula Ink eraser diameter in logical pixels (scaled by the monitor DPI).</summary>
+        internal int EraserSize = 28;
+        /// <summary>False: the eraser cuts freehand ink like a rubber. True: it removes whole objects.</summary>
+        internal bool EraserWholeStroke = false;
 		public bool Docked = false;
 		public bool PointerMode = false;
         public bool IsDockedBeforePen = false;
@@ -602,7 +611,7 @@ namespace gInk
             FormCollection = new FormCollection(this);
             FormButtonHitter = new FormButtonHitter(this);
             FormDisplay = new FormDisplay(this);  // FormDisplay is created at the end to ensure other objects are created.
-            UndoStrokes = new Ink[8];
+            UndoStrokes = new Ink[30];
 
             APIRest = new APIRest(this);
 
@@ -693,7 +702,7 @@ namespace gInk
             if (FormDisplay == null)
                 FormDisplay = new FormDisplay(this);  // FormDisplay is created at the end to ensure other objects are created.
             if (UndoStrokes == null)
-                UndoStrokes = new Ink[8];           
+                UndoStrokes = new Ink[30];           
             if (FormDisplay.Visible|| FormCollection.Visible)
 				return;
             FormCollection.Initialize();
@@ -833,10 +842,6 @@ namespace gInk
 		{
 			if (UndoDepth <= 0)
 				return;
-            if(FormCollection.IC.Ink.Strokes.Count>0 && FormCollection.IC.Ink.Strokes[FormCollection.IC.Ink.Strokes.Count - 1].ExtendedProperties.Contains(ISTAG_GUID))
-            {
-                TagNumbering--;
-            }
 
 			UndoP--;
 			if (UndoP < 0)
@@ -850,11 +855,22 @@ namespace gInk
                 if (ToolSelected == Tools.Poly)
                     FormCollection.RestorePolylineData(FormCollection.IC.Ink.Strokes[FormCollection.IC.Ink.Strokes.Count-1]);
             }
+            RecountTags();
 			FormDisplay.ClearCanvus();
 			FormDisplay.DrawStrokes();
 			FormDisplay.DrawButtons(true);
 			FormDisplay.UpdateFormDisplay(true);
 		}
+
+        /// <summary>The next number tag follows the tags on the page, also after undo and redo.</summary>
+        internal void RecountTags()
+        {
+            int tags = 0;
+            foreach (Stroke stroke in FormCollection.IC.Ink.Strokes)
+                if (stroke.ExtendedProperties.Contains(ISTAG_GUID))
+                    tags++;
+            TagNumbering = tags + 1;
+        }
 
 		public void Pan(int x, int y)
 		{
@@ -899,6 +915,7 @@ namespace gInk
 			FormCollection.IC.Ink.DeleteStrokes();
 			if (UndoStrokes[UndoP].Strokes.Count > 0)
 				FormCollection.IC.Ink.AddStrokesAtRectangle(UndoStrokes[UndoP].Strokes, UndoStrokes[UndoP].Strokes.GetBoundingBox());
+            RecountTags();
 
 			FormDisplay.ClearCanvus();
 			FormDisplay.DrawStrokes();
@@ -1516,8 +1533,9 @@ namespace gInk
                             }
                             break;
                         case "TEXTDIALOG_OPACITY":
-                            TextDlgHiddenOpacity = -1.0;
-                            if (double.TryParse(sPara, out TextDlgHiddenOpacity) || TextDlgHiddenOpacity < 0 || TextDlgHiddenOpacity > 1.0)
+                            // The old test was inverted and a trailing ';' made the dialog fully transparent.
+                            if (!double.TryParse(sPara.TrimEnd(';', ' '), NumberStyles.Float, CultureInfo.InvariantCulture, out TextDlgHiddenOpacity) ||
+                                TextDlgHiddenOpacity < 0 || TextDlgHiddenOpacity > 1.0)
                                 TextDlgHiddenOpacity = 1.0;
                             break;
                         case "TEXTDIALOG_MODIFY_VISIBLE":

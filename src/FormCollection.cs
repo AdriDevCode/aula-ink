@@ -2115,7 +2115,10 @@ namespace gInk
             AllowInteractions(true);
             //ToThrough();
 
-            FormInput inp = new FormInput(Root.Local.DlgTextCaption, Root.Local.DlgTextLabel, txt, true, Root, stk, invisibleDlg);
+            bool classroom = !Root.LegacyToolbar;
+            FormInput inp = new FormInput(Root.Local.DlgTextCaption, Root.Local.DlgTextLabel, txt, true, Root, stk, invisibleDlg && !classroom);
+            if (classroom)
+                inp.UseClassroomKeys(); // always visible, Enter inserts
 
             Point pt = stk.GetPoint(0);
             IC.Renderer.InkSpaceToPixel(Root.FormDisplay.gOneStrokeCanvus, ref pt);
@@ -2535,6 +2538,14 @@ namespace gInk
 
         private void IC_Stroke(object sender, InkCollectorStrokeEventArgs e)
         {
+            if (Root.EraserMode || e.Stroke.ExtendedProperties.Contains(Root.ISDELETION_GUID))
+            {
+                Root.FingerInAction = false;
+                try { IC.Ink.DeleteStroke(e.Stroke); } catch { }
+                EndEraseGesture();
+                Root.UponAllDrawingUpdate = true;
+                return;
+            }
             if (e.Cursor.Inverted)
             {
                 Console.WriteLine("del");
@@ -3001,11 +3012,16 @@ namespace gInk
             if (Root.UndoStrokes[Root.UndoP] == null)
                 Root.UndoStrokes[Root.UndoP] = new Ink();
             Root.UndoStrokes[Root.UndoP].DeleteStrokes();
-            if (IC.Ink.Strokes.Count > 0)
+            // The eraser path being collected is temporary: keep it out of the history.
+            Strokes kept = IC.Ink.CreateStrokes();
+            foreach (Stroke stroke in IC.Ink.Strokes)
+                if (!stroke.ExtendedProperties.Contains(Root.ISDELETION_GUID))
+                    kept.Add(stroke);
+            if (kept.Count > 0)
             {
-                Rectangle r = IC.Ink.Strokes.GetBoundingBox();
-                if (r.Width > 0)
-                    Root.UndoStrokes[Root.UndoP].AddStrokesAtRectangle(IC.Ink.Strokes, r);
+                Rectangle r = kept.GetBoundingBox();
+                if (r.Width > 0 || r.Height > 0)
+                    Root.UndoStrokes[Root.UndoP].AddStrokesAtRectangle(kept, r);
             }
         }
         Stroke movedStroke = null;
@@ -3014,6 +3030,15 @@ namespace gInk
         private void IC_CursorDown(object sender, InkCollectorCursorDownEventArgs e)
         {
             Console.WriteLine("CursorDown :" + e.Cursor.Tablet.DeviceKind.ToString());
+            if (Root.EraserMode)
+            {
+                // The collected stroke only carries the eraser path: never draw or keep it.
+                e.Stroke.ExtendedProperties.Add(Root.ISHIDDEN_GUID, true);
+                e.Stroke.ExtendedProperties.Add(Root.ISDELETION_GUID, true);
+                Point down = Root.FormDisplay.PointToClient(System.Windows.Forms.Cursor.Position);
+                BeginEraseGesture(down);
+                return;
+            }
             if (e.Cursor.Inverted)
             {
                 Console.WriteLine("!!!del");
@@ -3075,23 +3100,7 @@ namespace gInk
                 Root.CursorY = p.Y;
             }
 
-            if (Root.EraserMode) // we are deleting the nearest object for clicking...
-            {
-                e.Stroke.ExtendedProperties.Add(Root.ISDELETION_GUID, true);
-                float pos;
-                Stroke minStroke;
-                if (NearestStroke(new Point(Root.CursorX, Root.CursorY), true, out minStroke, out pos, false, false) < 1 + Root.PixelToHiMetric(Root.MinMagneticRadius() / (Root.MagneticRadius >= 0 ^ ((GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0) ? 1 : 10)))
-                {
-                    try
-                    {
-                        if (minStroke.ExtendedProperties.Contains(Root.ANIMATIONFRAMEIMG_GUID))
-                            Animations.Remove((int)minStroke.ExtendedProperties[Root.ANIMATIONFRAMEIMG_GUID].Data);
-                    }
-                    catch { };
-                    IC.Ink.DeleteStroke(minStroke);
-                }
-            }
-            else if (Root.ToolSelected == Tools.PatternLine && PatternLineSteps == 2) // we are now drawing the final "stroke"
+            if (Root.ToolSelected == Tools.PatternLine && PatternLineSteps == 2) // we are now drawing the final "stroke"
             {
                 LineForPatterns = e.Stroke;
                 PatternLastPtIndex = 0;
@@ -3307,6 +3316,13 @@ namespace gInk
             }
 
             Root.StrokeHovered = null;
+            if (Root.EraserMode)
+            {
+                // The round cursor already shows what will be erased: no hover highlight needed.
+                if (eraseGesture && e.Button != MouseButtons.None)
+                    ContinueEraseGesture(new Point(e.X, e.Y));
+                return;
+            }
             if (e.Button == MouseButtons.None)
             {
                 if (Root.ToolSelected == Tools.txtLeftAligned || Root.ToolSelected == Tools.txtRightAligned)
@@ -3507,6 +3523,11 @@ namespace gInk
         {
             Console.WriteLine("MouseUp");
             Root.FingerInAction = false;
+            if (eraseGesture)
+            {
+                ContinueEraseGesture(new Point(e.X, e.Y));
+                EndEraseGesture();
+            }
             if (Root.ColorPickerMode)
                 StartStopPickUpColor(2);
             if (Root.Snapping == 2)
@@ -3854,16 +3875,13 @@ namespace gInk
                 exc = false;
                 try
                 {
-                    if (enter)
-                    {
-                        IC.EditingMode = InkOverlayEditingMode.Delete;
-                        Root.EraserMode = true;
-                    }
-                    else
-                    {
+                    // Aula Ink erases with its own round eraser (FormCollection.Eraser.cs): the overlay
+                    // keeps collecting a hidden stroke and the eraser follows the whole drag.
+                    if (IC.EditingMode != InkOverlayEditingMode.Ink)
                         IC.EditingMode = InkOverlayEditingMode.Ink;
-                        Root.EraserMode = false;
-                    }
+                    if (!enter)
+                        EndEraseGesture();
+                    Root.EraserMode = enter;
                 }
                 catch
                 {
@@ -4375,26 +4393,15 @@ namespace gInk
                     }
                     catch { };
                 }
+                bool erasedSelection = StrokesSelection.Count > 0;
                 IC.Ink.Strokes.Remove(StrokesSelection);
                 IC.Ink.DeleteStrokes(StrokesSelection);
                 StrokesSelection.Clear();
+                if (erasedSelection)
+                    SaveUndoStrokes();
                 Root.LassoMode = false;
                 Root.UponAllDrawingUpdate = true;
-                // !!!!!!!!!!!!!!! random exception
-                for (int i = 0; i < 10; i++)
-                {
-                    try
-                    {
-                        IC.Cursor = new System.Windows.Forms.Cursor(cursorerase.Handle);
-                    }
-                    catch
-                    {
-                        cursorerase = getCursFromDiskOrRes(Root.cursoreraserFileName, System.Windows.Forms.Cursors.No);
-                        //Console.WriteLine(e.Message);
-                        continue;
-                    }
-                    break;
-                }
+                SetEraserCursor();
 
                 ActivateStrokesInput(true);
             }
@@ -4851,7 +4858,10 @@ namespace gInk
             }
             Root.CursorX0 = int.MinValue;
             Root.CursorY0 = int.MinValue;
-            Root.SelectPen(Root.CurrentPen);
+            if (Root.LegacyToolbar || Root.CurrentPen < 0)
+                Root.SelectPen(Root.CurrentPen);
+            else
+                RefreshClassroomCursor(); // keep the Aula Ink color, width and highlighter after a capture
 
             this.Cursor = System.Windows.Forms.Cursors.Arrow;
         }
@@ -5435,6 +5445,8 @@ namespace gInk
                 gpPenWidth.Visible = Root.gpPenWidthVisible;
 
             bool pressed;
+            // Keys typed in an Aula Ink menu or dialog (Esc, digits in the color picker...) are not board shortcuts.
+            bool barBusy = !Root.LegacyToolbar && Root.ClassroomBar != null && Root.ClassroomBar.BlocksHotkeys;
 
             if (!Root.PointerMode)
             {
@@ -5445,7 +5457,7 @@ namespace gInk
                     retVal = GetKeyState(Root.Hotkey_Close.Key);
                     if (Root.Snapping > 0)
                         retVal |= GetKeyState(Root.Hotkey_SnapClose.Key);
-                    if ((retVal & 0x8000) == 0x8000 && (LastESCStatus & 0x8000) == 0x0000 && !TextEdited)
+                    if ((retVal & 0x8000) == 0x8000 && (LastESCStatus & 0x8000) == 0x0000 && !TextEdited && !barBusy)
                     {
                         if (Root.Snapping > 0)
                         {
@@ -5558,7 +5570,7 @@ namespace gInk
 
 
 
-            if ((Root.PointerMode || (!Root.FormDisplay.HasFocus() && !Root.AllowHotkeyInPointerMode)) || Root.Snapping > 0)
+            if ((Root.PointerMode || (!Root.FormDisplay.HasFocus() && !Root.AllowHotkeyInPointerMode)) || Root.Snapping > 0 || barBusy)
             {
                 return;
             }
@@ -8099,29 +8111,49 @@ namespace gInk
 
             if (PageIndex>0)
             {
-                try
-                {
-                    SaveStrokes(st+"Page"+PageIndex.ToString()+".strokes.txt");
-                    Console.WriteLine("Load "+st + "Page" + PageIndex.ToString() + ".strokes.txt");
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(SaveStrokeFile);
-                    string errorMsg = "Silent exception logged \r\n:" + ex.Message + "\r\n\r\nStack Trace:\r\n" + ex.StackTrace + "\r\n\r\n";
-                    Program.WriteErrorLog(errorMsg);
-                };
+                if (!SaveCurrentPage(st))
+                    return;
                 PageIndex--;
                 btClear_Click(null, null);
-                try
-                {
-                    LoadStrokes(st + "Page" + PageIndex.ToString() + ".strokes.txt");
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(SaveStrokeFile);
-                    string errorMsg = "Silent exception logged \r\n:" + ex.Message + "\r\n\r\nStack Trace:\r\n" + ex.StackTrace + "\r\n\r\n";
-                    Program.WriteErrorLog(errorMsg);
-                };
+                LoadPage(st);
+            }
+        }
+
+        /// <summary>Saves the current page before leaving it. Returns false (and stays) if it cannot be written.</summary>
+        private bool SaveCurrentPage(string folder)
+        {
+            string file = folder + "Page" + PageIndex.ToString() + ".strokes.txt";
+            try
+            {
+                Directory.CreateDirectory(folder);
+                SaveStrokes(file);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Program.WriteErrorLog("Silent exception logged \r\n:" + ex.Message + "\r\n\r\nStack Trace:\r\n" + ex.StackTrace + "\r\n\r\n");
+                AllowInteractions(true);
+                MessageBox.Show(Root.ClassroomBar != null && Root.ClassroomBar.Visible ? (IWin32Window)Root.ClassroomBar : this,
+                    "No se pudo guardar esta página en\n" + file + "\n\n" + ex.Message + "\n\nLa página sigue abierta para que no pierdas los trazos.",
+                    "Aula Ink", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                AllowInteractions(false);
+                TextEdited = true;
+                return false;
+            }
+        }
+
+        private void LoadPage(string folder)
+        {
+            string file = folder + "Page" + PageIndex.ToString() + ".strokes.txt";
+            if (!File.Exists(file))
+                return;
+            try
+            {
+                LoadStrokes(file);
+            }
+            catch (Exception ex)
+            {
+                Program.WriteErrorLog("Silent exception logged \r\n:" + ex.Message + "\r\n\r\nStack Trace:\r\n" + ex.StackTrace + "\r\n\r\n");
             }
         }
 
@@ -8138,33 +8170,13 @@ namespace gInk
             }
             StopAllZooms();
 
-            try
-            {
-                SaveStrokes(st + "Page" + PageIndex.ToString() + ".strokes.txt");
-                Console.WriteLine("Load " + st + "Page" + PageIndex.ToString() + ".strokes.txt");
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(SaveStrokeFile);
-                string errorMsg = "Silent exception logged \r\n:" + ex.Message + "\r\n\r\nStack Trace:\r\n" + ex.StackTrace + "\r\n\r\n";
-                Program.WriteErrorLog(errorMsg);
-            };
+            if (!SaveCurrentPage(st))
+                return;
             PageIndex++;
             btClear_Click(null, null);
 
             if (PageIndex <= PageMax)
-            {
-                try
-                {
-                    LoadStrokes(st + "Page" + PageIndex.ToString() + ".strokes.txt");
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(SaveStrokeFile);
-                    string errorMsg = "Silent exception logged \r\n:" + ex.Message + "\r\n\r\nStack Trace:\r\n" + ex.StackTrace + "\r\n\r\n";
-                    Program.WriteErrorLog(errorMsg);
-                };
-            }
+                LoadPage(st);
             else
             {
                 PageMax++;

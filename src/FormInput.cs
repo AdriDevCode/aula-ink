@@ -91,6 +91,26 @@ namespace gInk
             }
         }
 
+        /// <summary>
+        /// Aula Ink: Enter inserts the text and Shift+Enter starts a new line, which is what a
+        /// teacher expects. Ctrl+Enter keeps working as before.
+        /// </summary>
+        internal void UseClassroomKeys()
+        {
+            captionLbl.Text = "Escribe el texto.  Enter: insertar  ·  Mayús+Enter: nueva línea  ·  Esc: cancelar";
+            VisibleCb.Visible = false;
+            Opacity = 1;
+            InputML.KeyDown += (sender, e) =>
+            {
+                if (e.KeyCode == Keys.Enter && !e.Shift && !e.Control && !e.Alt)
+                {
+                    e.SuppressKeyPress = true;
+                    DialogResult = DialogResult.OK;
+                    Close();
+                }
+            };
+        }
+
         public void TextIn(string txt)
         {
             if (InputML.Visible)

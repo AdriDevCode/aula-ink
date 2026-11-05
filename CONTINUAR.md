@@ -4,8 +4,8 @@ Aula Ink es una pizarra portable de **AdriDev** para clases. En Escritorio anota
 
 ## Punto de partida
 
-- **Entrega local 0.1.3 del 5 de noviembre de 2026.** Ejecutable en `release/AulaInk-0.1.3-x64/AulaInk.exe` y ZIP en `release/AulaInk-0.1.3-x64.zip`. Si faltan en otro equipo, genera ambos con el script de compilación.
-- **Rama `aula-ink`.** La entrega incluye los cambios de `30fdd73` y `7f6bbee`. `origin` corresponde a ppInk. Aula Ink conserva la [licencia MIT](license.txt) y los créditos de ppInk y gInk. Los cambios propios llevan el crédito de AdriDev.
+- **Entrega local 0.1.4 del 5 de noviembre de 2026.** Ejecutable en `release/AulaInk-0.1.4-x64/AulaInk.exe` y ZIP en `release/AulaInk-0.1.4-x64.zip`. Si faltan en otro equipo, genera ambos con el script de compilación.
+- **Rama `aula-ink`.** La entrega 0.1.4 (borrador nuevo, Borrar todo, barra animada y arreglos de herramientas) va sobre los cambios de `30fdd73` y `7f6bbee`. `origin` corresponde a ppInk. Aula Ink conserva la [licencia MIT](license.txt) y los créditos de ppInk y gInk. Los cambios propios llevan el crédito de AdriDev.
 - **Uso en clase.** La [guía portable](ABRIR-AULA-INK.txt) se incluye en el ZIP. El [README](readme.md) es el índice público del repositorio.
 - **Entradas para agentes.** Codex y OpenCode tienen [AGENTS.md](AGENTS.md). Claude Code accede a las mismas instrucciones mediante [CLAUDE.md](CLAUDE.md). Desde otro agente, abre la raíz de Aula Ink y lee esta guía. [Reglas de OpenCode](https://opencode.ai/docs/rules/) · [Importaciones en Claude Code](https://code.claude.com/docs/en/memory#share-one-file-with-other-coding-tools)
 
@@ -17,13 +17,15 @@ Ejecuta desde la raíz de Aula Ink en PowerShell. Si ya usas una copia de esta v
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build-AulaInk.ps1
-$exe = (Resolve-Path -LiteralPath '.\release\AulaInk-0.1.3-x64\AulaInk.exe').Path
+$exe = (Resolve-Path -LiteralPath '.\release\AulaInk-0.1.4-x64\AulaInk.exe').Path
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Smoke-AulaInk.ps1 -Executable $exe
+powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Classroom-AulaInk.ps1 -Executable $exe
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Measure-AulaInk.ps1 -Executable $exe -RequireNative
 ```
 
 - **Compilación.** [Build-AulaInk.ps1](Build-AulaInk.ps1) llama a MSBuild en Release x64, omite los eventos de compilación de ppInk y empaqueta los recursos de `ppInk/`, las DLL, los INI, `lang/`, la guía y la licencia. La versión visible se actualiza en ese script, en [AssemblyInfo.cs](src/Properties/AssemblyInfo.cs) y en la [guía portable](ABRIR-AULA-INK.txt).
 - **Prueba funcional.** [Smoke-AulaInk.ps1](tests/Smoke-AulaInk.ps1) carga el ensamblado en STA y usa ventanas reales con acciones automatizadas y trazos sintéticos. Verifica arranque en Escritorio, tinta negra, las dos orientaciones, paleta, paso de clics, atajo, pizarra, deshacer/rehacer, figuras, captura PNG y reapertura. `-VisualOutput` guarda imágenes de ambas barras si se le pasa una ruta PNG con una carpeta existente.
+- **Prueba del aula.** [Classroom-AulaInk.ps1](tests/Classroom-AulaInk.ps1) llama directamente a los métodos. Cubre el borrador parcial y el de trazo completo, un barrido rápido entre dos muestras, el deshacer del borrador, Borrar todo con deshacer y rehacer, el aviso, el diálogo de texto visible, que un segundo clic no cambie la herramienta, que el color conserve la forma, la ida y vuelta de Cursor y el historial por página.
 - **Rendimiento.** [Measure-AulaInk.ps1](tests/Measure-AulaInk.ps1) mide tiempos y envíos parciales con muestras sintéticas de lápiz. `-RequireNative` exige que Windows acepte las actualizaciones parciales de la prueba. Registra también DPI, CPU, memoria y objetos GDI.
 - **Comprobación de una entrega.** Extrae el ZIP completo en una carpeta nueva y vuelve a pasar la prueba funcional apuntando al ejecutable extraído. Para probar el arranque real, cierra otras instancias y abre ese ejecutable. Comprueba el idioma, las imágenes y que la barra aparezca abajo a la derecha en Escritorio. Prueba los cambios de pizarra con trazos existentes y exporta una captura.
 
@@ -32,8 +34,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Measure-Aul
 | Archivo | Qué mantiene |
 | --- | --- |
 | [Program.cs](src/Program.cs) y [Root.cs](src/Root.cs) | Arranque, rutas de recursos y configuración, ciclo de vida, icono de bandeja, atajos y estado de la aplicación. |
-| [ClassroomToolbar.cs](src/ClassroomToolbar.cs) y [ClassroomButton.cs](src/ClassroomButton.cs) | Barra moderna, modos, colores, menús, orientación, arrastre, plegado, iconos y accesibilidad de controles. |
-| [FormCollection.Classroom.cs](src/FormCollection.Classroom.cs) y [ClassroomPalette.cs](src/ClassroomPalette.cs) | Acciones de la barra, paso de clics, selección de modo y variantes de tinta. |
+| [ClassroomToolbar.cs](src/ClassroomToolbar.cs) y [ClassroomButton.cs](src/ClassroomButton.cs) | Barra moderna, modos, colores, menús con iconos, orientación, arrastre, plegado, iconos, animaciones de los botones y accesibilidad de controles. `BlocksHotkeys` evita que Esc o los dígitos escritos en un menú o diálogo de la barra actúen como atajos de la pizarra. |
+| [ClassroomToast.cs](src/ClassroomToast.cs) | Avisos junto a la barra (página borrada con su botón Deshacer, página actual, borrador listo). No toman el foco y respetan la opción de Windows de reducir animaciones. |
+| [FormCollection.Classroom.cs](src/FormCollection.Classroom.cs) y [ClassroomPalette.cs](src/ClassroomPalette.cs) | Acciones de la barra, paso de clics, selección de modo, variantes de tinta, Borrar todo, páginas con historial propio y autoguardado al salir. |
+| [FormCollection.Eraser.cs](src/FormCollection.Eraser.cs) | Borrador redondo propio. Recorre todo el arrastre y corta la tinta libre como una goma; con «Trazo completo» quita el objeto entero. Texto, imágenes, flechas y formas rellenas siempre se borran completos. Incluye el cursor de doble anillo, creado con `CreateIconIndirect`. |
 | [FormCollection.cs](src/FormCollection.cs) | Eventos de Microsoft.Ink, entrada, figuras confirmadas, medición y operaciones sobre trazos. |
 | [FormDisplay.cs](src/FormDisplay.cs) y [FormDisplay.LiveInk.cs](src/FormDisplay.LiveInk.cs) | Fondo y trazos, captura, vista previa rápida, redibujado de regiones y respaldo de cuadro completo. |
 | [ppInk.exe.manifest](src/ppInk.exe.manifest), [AulaInk.ico](src/AulaInk.ico) y [AulaInk.svg](src/AulaInk.svg) | DPI por monitor y recursos del icono de la aplicación. |
@@ -45,14 +49,26 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Measure-Aul
 - **Perfil de prueba.** El arranque usa la carpeta del ejecutable si es escribible. Si necesita una alternativa, usa `%APPDATA%\AulaInk`. El argumento `-c` acepta una carpeta explícita para separar las pruebas de la configuración de clase.
 - **«Largo: … Pixel».** La medición durante el trazo requiere `Measures_Enabled` y `Measure_While_Drawing`. El paquete deja `Measure_While_Drawing = False`. Una copia con un perfil anterior puede conservar el valor activado. La medición de selección sigue disponible cuando está habilitada.
 - **Figuras con retraso o restos.** Revisa `IC_MouseMove`, la geometría compartida de la vista previa y la unión de las regiones anterior y nueva. Prueba al invertir el sentido del arrastre y con el botón derecho en elipse y rectángulo. La ruta rápida actualiza hasta 120 Hz según el refresco detectado. Si se agrupa el último movimiento, el temporizador puede presentar la última vista previa.
+- **Borrador.** El overlay sigue en modo Ink mientras se borra. `IC_CursorDown` marca el trazo recogido con `ISHIDDEN` e `ISDELETION` y empieza el gesto. `IC_MouseMove` borra a lo largo del segmento entre dos posiciones. `IC_Stroke` elimina ese trazo y guarda un paso de deshacer solo si algo cambió. `SaveUndoStrokes` ignora los trazos `ISDELETION`. Ya no se usa el modo Delete de Microsoft.Ink, que solo borraba el punto exacto bajo el cursor. El cursor usa solo píxeles opacos, porque un cursor con transparencia parcial se veía como un disco oscuro.
+- **Herramienta que «vuelve sola» tras Cursor.** ppInk guarda `SavedTool` al entrar en Cursor, y `tiSlide_Tick` la restablece. Las acciones de la barra la limpian; si aparece otra entrada al modo Cursor, haz lo mismo.
+- **Texto invisible.** `TextDialog_Opacity = 0.0;` dejaba el diálogo con opacidad 0, porque la prueba estaba invertida. Ahora se interpreta bien, el INI trae 1.0 y la barra de Aula Ink siempre muestra el diálogo: Enter inserta y Mayús + Enter añade una línea.
 - **Trazos desplazados al exportar.** `CreateInkBitmap` ajusta el DPI de los mapas de bits usados para renderizar tinta al DPI del lienzo. Mantén la prueba que comprueba que los extremos exportados coinciden con las coordenadas de dibujo. El manifiesto `PerMonitorV2` y esta conversión resuelven partes distintas del flujo.
 
 ## Evidencia de la entrega y pruebas pendientes
 
+- **0.1.4.** Cambios:
+  - **Borrador nuevo.** Círculo visible, barrido continuo, goma parcial o trazo completo y cuatro tamaños. Cada pasada es un paso de deshacer.
+  - **Barra.** Lleva papelera «Borrar todo» con un aviso que permite deshacer, Rehacer al lado de Deshacer, separadores y chevrones en los botones con opciones. Los menús tienen iconos y las animaciones son suaves (hover, selección, pulsación y plegado).
+  - **Arreglos de la auditoría.** Ya no vuelve sola la herramienta tras Cursor. El color conserva la forma o el texto activos. Un segundo clic no cambia la alineación del texto ni la punta de la flecha. Cada página tiene su propio historial, de 30 pasos. La captura conserva color, grosor y resaltador. Esc o los dígitos en menús y diálogos ya no cierran ni cambian la pizarra. «Salir» autoguarda. La numeración se recalcula al deshacer. Un fallo al guardar una página ya no la vacía.
+  - **Verificación.** Pasaron Smoke, Classroom y Measure (140 de 140 envíos parciales, unos 119 Hz a 240 muestras/s, 2 objetos GDI tras seis reinicios), también desde el ZIP extraído (74 archivos, unos 5 MiB). Con ratón real inyectado por `SendInput`, un trazo de lápiz se partió en dos al pasar el borrador, sin trazos ocultos residuales. Un toque en modo completo quitó una pieza y el lápiz volvió a dibujar. Esto no sustituye la prueba con lápiz físico.
 - **0.1.3.** Pasó la prueba funcional con línea, rectángulo, elipse y flecha, antialiasing, medición desactivada y coordenadas de captura comprobadas a 168 DPI (175 %). Opus editó las rutas de medición y vista previa desde Claude Code y revisó el código final. El ZIP local contiene 74 archivos y ocupa aproximadamente 5 MiB.
 - **Medición en 0.1.3.** Con una pantalla configurada a 240 Hz, la prueba obtuvo unas 119 actualizaciones de lápiz por segundo con 240 muestras sintéticas por segundo. Es una medición de envíos de la aplicación. La [comparativa de 0.1.1](docs/RENDIMIENTO-0.1.1.md) es histórica.
 - **Verificación del traspaso.** Una copia limpia exportada de Git compiló con el comando documentado y pasó los dos scripts. El ensayo de rendimiento registró 140 actualizaciones parciales aceptadas de 140.
-- **Por validar en equipo físico.** Presión y botones de un lápiz digital con su controlador, latencia de extremo a extremo y cuadros visibles. Repite también la prueba de arrastre de figuras con ratón real y cambios entre monitores de distinta escala si trabajas en renderizado o DPI.
+- **Por validar en equipo físico.**
+  - El borrador con el extremo goma de un lápiz real y con la pantalla táctil, y el aspecto del cursor de anillo en cada monitor.
+  - La presión y los botones de un lápiz digital con su controlador, la latencia de extremo a extremo y los cuadros visibles.
+  - Quedan pendientes de la auditoría: la barra aún toma el foco al hacer clic (`WS_EX_NOACTIVATE` sin probar con menús) y las imágenes de la barra original de ppInk se recargan en cada cambio de herramienta.
+  - Si trabajas en renderizado o DPI, repite la prueba de arrastre de figuras con ratón real y los cambios entre monitores de distinta escala.
 - **Historial de diseño.** La [especificación inicial](docs/superpowers/specs/2026-11-05-aula-ink-design.md) y el [plan inicial](docs/superpowers/plans/2026-11-05-aula-ink.md) explican el contexto original. Para el comportamiento actual, consulta el código y las pruebas.
 
 Al cerrar una modificación, deja en el traspaso la versión, los cambios relevantes, los comandos que ejecutaste y lo que quedó por verificar.

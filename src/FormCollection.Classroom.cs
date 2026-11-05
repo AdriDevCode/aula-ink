@@ -1,6 +1,8 @@
 using System;
 using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
+using Microsoft.Ink;
 
 namespace gInk
 {
@@ -12,6 +14,10 @@ namespace gInk
         private int highlightSlot = 4;
         private Color pencilCustomColor;
         private Color highlightCustomColor;
+        private int pointerReturnTool = Tools.Hand;
+        private int pointerReturnFill = Filling.Empty;
+        private bool pointerReturnHighlighter;
+        private bool pointerReturnEraser;
 
         public void SetClassroomSurface(ClassroomSurface surface)
         {
@@ -27,19 +33,32 @@ namespace gInk
             Root.ClassroomBar?.RefreshState();
         }
 
-        public void UseClassroomPen(int slot, bool highlighter) => ApplyClassroomPen(slot, highlighter, Color.Empty);
+        /// <summary>Picks a palette color. Shapes and text keep their tool: only the color changes.</summary>
+        public void UseClassroomPen(int slot, bool highlighter) =>
+            ApplyClassroomPen(slot, highlighter, Color.Empty, KeepsTool(highlighter));
 
         internal void UseClassroomCustomColor(Color color) =>
-            ApplyClassroomPen(ClassroomSlot, ClassroomHighlighter, color);
+            ApplyClassroomPen(ClassroomSlot, ClassroomHighlighter, color, KeepsTool(ClassroomHighlighter));
 
         internal void RestoreClassroomPen(bool highlighter) =>
             ApplyClassroomPen(highlighter ? highlightSlot : classroomSlot, highlighter,
-                highlighter ? highlightCustomColor : pencilCustomColor);
+                highlighter ? highlightCustomColor : pencilCustomColor, false);
 
-        private void ApplyClassroomPen(int slot, bool highlighter, Color customColor)
+        private bool KeepsTool(bool highlighter) =>
+            !highlighter && Root.CurrentPen >= 0 && !Root.EraserMode && !Root.PointerMode && Root.ToolSelected != Tools.Hand;
+
+        private void ApplyClassroomPen(int slot, bool highlighter, Color customColor, bool keepTool)
         {
             if (IC.CollectingInk)
                 return;
+
+            // Leaving Cursor from the Aula Ink bar: the tool saved by ppInk's pointer button must not
+            // come back on the next tick and replace the tool the teacher just chose.
+            if (Root.PointerMode)
+            {
+                SavedTool = Tools.Invalid;
+                SavedFilled = Filling.Empty;
+            }
 
             int pen = LastPenSelected;
             if (pen < 0 || !Root.PenEnabled[pen])
@@ -47,6 +66,7 @@ namespace gInk
             if (pen < 0)
                 pen = 0;
 
+            int tool = Root.ToolSelected, fill = Root.FilledSelected;
             SelectPen(pen);
             var attributes = IC.DefaultDrawingAttributes;
             foreach (var id in new[] { Root.FADING_PEN, Root.DASHED_LINE_GUID })
@@ -69,8 +89,17 @@ namespace gInk
                 classroomSlot = slot;
                 pencilCustomColor = customColor;
             }
-            SetPenTipCursor();
-            SelectTool(Tools.Hand, Filling.Empty);
+            if (keepTool)
+            {
+                Root.ToolSelected = tool;
+                Root.FilledSelected = fill;
+                RefreshClassroomCursor();
+            }
+            else
+            {
+                SetPenTipCursor();
+                SelectTool(Tools.Hand, Filling.Empty);
+            }
         }
 
         internal int ClassroomWidth => classroomWidth;
@@ -85,9 +114,12 @@ namespace gInk
             if (Root.CurrentPen >= 0 && !IC.CollectingInk)
             {
                 IC.DefaultDrawingAttributes.Width = Root.PixelToHiMetric(ClassroomHighlighter ? width * 3 : width);
-                SetPenTipCursor();
+                RefreshClassroomCursor();
             }
         }
+
+        private static bool IsTextTool(int tool) => tool == Tools.txtLeftAligned || tool == Tools.txtRightAligned;
+        private static bool IsArrowTool(int tool) => tool == Tools.StartArrow || tool == Tools.EndArrow;
 
         internal void SelectClassroomTool(int tool, int fill = Filling.Empty)
         {
@@ -95,7 +127,29 @@ namespace gInk
                 return;
             if (Root.CurrentPen < 0 || ClassroomHighlighter)
                 RestoreClassroomPen(false);
+            // ppInk cycles some tools on a second click (text alignment, arrow heads, line → polyline).
+            // In Aula Ink choosing the active tool again simply keeps it.
+            int current = Root.ToolSelected;
+            if (Root.CurrentPen >= 0 && !Root.EraserMode && Root.FilledSelected == fill &&
+                (current == tool || (IsTextTool(tool) && IsTextTool(current)) || (IsArrowTool(tool) && IsArrowTool(current))))
+                return;
             SelectTool(tool, fill);
+        }
+
+        /// <summary>Pen tip for freehand, round eraser, or the precise cross for shapes and text.</summary>
+        internal void RefreshClassroomCursor()
+        {
+            if (Root.EraserMode)
+                SetEraserCursor();
+            else if (Root.ToolSelected == Tools.Hand)
+                SetPenTipCursor();
+            else
+            {
+                System.Windows.Forms.Cursor previous = IC.Cursor;
+                IC.Cursor = cursorred ?? System.Windows.Forms.Cursors.Cross;
+                if (Equals(previous?.Tag, 2) && previous != IC.Cursor)
+                    previous.Dispose();
+            }
         }
 
         internal void ToggleClassroomPointer()
@@ -103,15 +157,78 @@ namespace gInk
             if (IC.CollectingInk)
                 return;
             if (Root.PointerMode)
-                RestoreClassroomPen(false);
+            {
+                RestoreClassroomPen(pointerReturnHighlighter);
+                if (pointerReturnEraser)
+                    SelectClassroomEraser();
+                else if (!pointerReturnHighlighter && pointerReturnTool != Tools.Hand && pointerReturnTool >= 0)
+                    SelectTool(pointerReturnTool, pointerReturnFill);
+            }
             else
             {
+                pointerReturnHighlighter = ClassroomHighlighter;
+                pointerReturnEraser = Root.EraserMode;
+                pointerReturnTool = Root.ToolSelected;
+                pointerReturnFill = Root.FilledSelected;
                 SetClassroomSurface(ClassroomSurface.Desktop);
                 btPointer_Click(null, EventArgs.Empty);
+                SavedTool = Tools.Invalid;
+                SavedFilled = Filling.Empty;
             }
         }
 
-        internal void ClassroomUndo() => btUndo_Click(null, EventArgs.Empty);
+        // ----- Eraser -----
+
+        internal void SelectClassroomEraser()
+        {
+            if (IC.CollectingInk)
+                return;
+            if (Root.PointerMode)
+            {
+                SavedTool = Tools.Invalid;
+                SavedFilled = Filling.Empty;
+            }
+            SelectPen(-1);
+            SetEraserCursor();
+        }
+
+        internal void SetClassroomEraser(int size, bool wholeStroke)
+        {
+            Root.EraserSize = Math.Max(8, Math.Min(160, size));
+            Root.EraserWholeStroke = wholeStroke;
+            if (!Root.EraserMode)
+                SelectClassroomEraser();
+            else
+                SetEraserCursor();
+        }
+
+        // ----- Board actions -----
+
+        internal void ClassroomUndo()
+        {
+            if (IC.CollectingInk)
+                return;
+            btUndo_Click(null, EventArgs.Empty);
+            AfterHistoryChange();
+        }
+
+        internal void ClassroomRedo()
+        {
+            if (IC.CollectingInk)
+                return;
+            if (!Root.InkVisible)
+                Root.SetInkVisible(true);
+            Root.RedoInk();
+            AfterHistoryChange();
+        }
+
+        private void AfterHistoryChange()
+        {
+            // Undo can bring back or remove the in-progress polyline.
+            PolyLineLastX = Int32.MinValue; PolyLineLastY = Int32.MinValue; PolyLineInProgress = null;
+            StrokesSelection.Clear();
+            InprogressSelection = null;
+        }
 
         internal void ClassroomCapture()
         {
@@ -121,14 +238,30 @@ namespace gInk
             StartSnapshot(true);
         }
 
-        internal void ClassroomClear()
+        internal int VisibleStrokeCount
         {
-            if (IC.CollectingInk)
-                return;
-            if (IC.Ink.Strokes.Count > 0 &&
-                MessageBox.Show(Root.ClassroomBar, "¿Borrar todos los trazos de esta página? Puedes deshacer la acción.",
-                    "Aula Ink", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
-                btClear_Click(null, EventArgs.Empty);
+            get
+            {
+                int count = 0;
+                foreach (Stroke stroke in IC.Ink.Strokes)
+                    if (!stroke.ExtendedProperties.Contains(Root.ISHIDDEN_GUID) &&
+                        !stroke.ExtendedProperties.Contains(Root.ISBACKGROUND_GUID) &&
+                        !stroke.ExtendedProperties.Contains(Root.ISDELETION_GUID))
+                        count++;
+                return count;
+            }
+        }
+
+        /// <summary>Clears the page at once. It stays in the history, so Deshacer brings it back.</summary>
+        internal bool ClassroomClear()
+        {
+            if (IC.CollectingInk || VisibleStrokeCount == 0)
+                return false;
+            EndEraseGesture();
+            btClear_Click(null, EventArgs.Empty);
+            Root.TagNumbering = 1;
+            AfterHistoryChange();
+            return true;
         }
 
         internal void ClassroomFiles(bool save)
@@ -137,21 +270,71 @@ namespace gInk
                 return;
             // The existing command opens its file picker on a long click.
             MouseTimeDown = DateTime.MinValue;
-            if (save)
-                btSave_Click(btSave, EventArgs.Empty);
-            else
-                btLoad_Click(btLoad, EventArgs.Empty);
+            try
+            {
+                if (save)
+                    btSave_Click(btSave, EventArgs.Empty);
+                else
+                {
+                    btLoad_Click(btLoad, EventArgs.Empty);
+                    Root.RecountTags();
+                }
+            }
+            catch (Exception error)
+            {
+                Program.WriteErrorLog("Aula Ink files: " + error);
+                MessageBox.Show(Root.ClassroomBar, (save ? "No se pudieron guardar los trazos.\n\n" : "No se pudo abrir ese archivo de trazos.\n\n") + error.Message,
+                    "Aula Ink", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally
+            {
+                TextEdited = true; // Esc used to close the file dialog must not close the board
+            }
         }
 
         internal void ClassroomPage(bool next)
         {
             if (IC.CollectingInk)
                 return;
-            System.IO.Directory.CreateDirectory(Root.SaveStrokesPath);
+            EndEraseGesture();
+            int before = PageIndex;
             if (next)
                 btPageNext_Click(null, EventArgs.Empty);
             else
                 btPagePrev_Click(null, EventArgs.Empty);
+            if (PageIndex != before)
+            {
+                ResetUndoHistory();
+                Root.RecountTags();
+                AfterHistoryChange();
+            }
+        }
+
+        /// <summary>Each page starts its own history, so Deshacer never mixes two pages.</summary>
+        internal void ResetUndoHistory()
+        {
+            for (int i = 0; i < Root.UndoStrokes.Length; i++)
+                Root.UndoStrokes[i] = null;
+            Root.UndoStrokes[0] = IC.Ink.Clone();
+            Root.UndoP = 0;
+            Root.UndoDepth = 0;
+            Root.RedoDepth = 0;
+        }
+
+        internal void AutoSaveClassroom()
+        {
+            try
+            {
+                if (IC == null || VisibleStrokeCount == 0 || !Root.AutoSaveStrokesAtExit)
+                    return;
+                string folder = Path.GetFullPath(Environment.ExpandEnvironmentVariables(Root.SaveStrokesPath));
+                Directory.CreateDirectory(folder);
+                SaveStrokes(folder + "AutoSave.strokes.txt");
+            }
+            catch (Exception error)
+            {
+                Program.WriteErrorLog("Aula Ink autosave: " + error);
+            }
         }
 
         internal void ClassroomZoom() => btZoom_click(btZoom, EventArgs.Empty);

@@ -1,4 +1,4 @@
-Aula Ink 0.1.3 · Pizarra portable para Windows x64
+Aula Ink 0.1.4 · Pizarra portable para Windows x64
 © 2026 AdriDev · Cambios de Aula Ink
 
 Abre AulaInk.exe desde la carpeta extraída. Mantén junto al ejecutable los
@@ -9,6 +9,11 @@ archivos y la carpeta lang. La barra se abre en modo Escritorio.
 • Oscura y Blanca conservan la página y adaptan los colores de la paleta.
 • Escritorio empieza con tinta negra. Toca un círculo para cambiar de color
   o abre Color para escoger un tono personalizado. El control en px ajusta el grosor.
+• Borrador muestra un círculo: arrastra sobre la tinta y borra solo lo que toca.
+  Toca otra vez Borrador (o clic derecho) para el tamaño, para borrar objetos
+  completos o para borrar toda la página.
+• La papelera borra toda la página. Deshacer la recupera; Rehacer está al lado.
+• Texto: haz clic, escribe y pulsa Enter. Mayús + Enter añade una línea.
 • Formas contiene línea, flecha, rectángulo, elipse y más.
 • Más contiene páginas, capturas, archivos y herramientas avanzadas.
   Para capturar, arrastra una región y pulsa Esc si quieres cancelar.

@@ -1332,7 +1332,8 @@ namespace gInk
                 }
             }
 
-			else if ((Root.FormCollection.IC.CollectingInk && Root.EraserMode == true) || Root.StrokeHovered != null || SelectionDrawnPreviously)
+			// The eraser asks for a redraw only when it removes ink (UponAllDrawingUpdate).
+			else if (Root.StrokeHovered != null || SelectionDrawnPreviously)
             {
                 SelectionDrawnPreviously = Root.StrokeHovered != null; // to erase selection at the end
                 ClearCanvus();
