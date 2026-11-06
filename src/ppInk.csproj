@@ -118,6 +118,7 @@
     <Compile Include="FormCollection.Smoothing.cs" />
     <Compile Include="FormCollection.Focus.cs" />
     <Compile Include="ClassroomToast.cs" />
+    <Compile Include="ClassroomLens.cs" />
     <Compile Include="CallForm.cs">
       <SubType>Form</SubType>
     </Compile>

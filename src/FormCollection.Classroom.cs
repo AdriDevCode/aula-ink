@@ -435,19 +435,39 @@ namespace gInk
             IC.Cursor = System.Windows.Forms.Cursors.SizeAll;
         }
 
-        internal bool ZoomActive => ZoomForm.Visible || ZoomCapturing || ZoomCaptured || SpotLightMode;
+        private ClassroomLens lens;
 
-        /// <summary>Lupa: a magnifier that follows the mouse. A second call turns it off.</summary>
+        internal bool LensVisible => lens != null && !lens.IsDisposed && lens.Active;
+
+        internal float LensZoom => lens?.Zoom ?? 2.5f;
+
+        internal bool ZoomActive => LensVisible || ZoomForm.Visible || ZoomCapturing || ZoomCaptured || SpotLightMode;
+
+        /// <summary>Lupa: a round lens that follows the mouse. A second call turns it off.</summary>
         internal void ClassroomMagnifier()
         {
             if (IC.CollectingInk)
                 return;
-            bool wasOn = ZoomForm.Visible;
+            bool wasOn = LensVisible;
             StopAllZooms();
             if (!wasOn)
-                ActivateZoomDyn();
-            Root.UponAllDrawingUpdate = true;
+            {
+                if (lens == null || lens.IsDisposed)
+                    lens = new ClassroomLens();
+                lens.Start();
+            }
         }
+
+        /// <summary>Ctrl + wheel over the board changes the magnification.</summary>
+        internal bool ChangeLensZoom(int steps)
+        {
+            if (!LensVisible)
+                return false;
+            lens.ChangeZoom(steps);
+            return true;
+        }
+
+        internal void HideClassroomLens() => lens?.Stop();
 
         /// <summary>Ampliar una zona: drag a rectangle and it fills the screen until «Salir del zoom».</summary>
         internal void ClassroomZoomArea()

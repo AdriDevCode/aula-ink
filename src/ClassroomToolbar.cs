@@ -808,8 +808,9 @@ namespace gInk
                 Entry(x, "Lupa que sigue al ratón", () =>
                 {
                     Canvas.ClassroomMagnifier();
-                    if (Canvas.ZoomForm.Visible) Toast("Lupa activa", "Vuelve a elegirla o pulsa Esc para quitarla.");
-                }, GlyphImage("magnifier")).Checked = Canvas.ZoomForm.Visible;
+                    if (Canvas.LensVisible)
+                        Toast("Lupa activa", "Ctrl + rueda cambia el aumento. Esc o volver a elegirla la quita.");
+                }, GlyphImage("magnifier")).Checked = Canvas.LensVisible;
                 Entry(x, "Ampliar una zona", () =>
                 {
                     Canvas.ClassroomZoomArea();

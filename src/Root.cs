@@ -773,6 +773,7 @@ namespace gInk
         private void StopInk(bool keepCanvas)
 		{
             ClassroomBar?.Suspend();
+            FormCollection?.HideClassroomLens();
             FormCollection.Initializing = true;
             try { FormCollection.Hide(); FormCollection.tiSlide.Enabled = false; } catch { }
             try { FormDisplay.Hide(); FormDisplay.timer1.Enabled = false; } catch { }

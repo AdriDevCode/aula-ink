@@ -4,7 +4,7 @@ Aula Ink es una pizarra portable de **AdriDev** para clases. En Escritorio anota
 
 ## Punto de partida
 
-- **Entrega local 0.1.9 del 5 de noviembre de 2026.** Ejecutable en `release/AulaInk-0.1.9-x64/AulaInk.exe` y ZIP en `release/AulaInk-0.1.9-x64.zip`. El acceso directo «Aula Ink» del escritorio del autor apunta a ese ejecutable. Si faltan en otro equipo, genera ambos con el script de compilación.
+- **Entrega local 0.1.10 del 5 de noviembre de 2026.** Ejecutable en `release/AulaInk-0.1.10-x64/AulaInk.exe` y ZIP en `release/AulaInk-0.1.10-x64.zip`. El acceso directo «Aula Ink» del escritorio del autor apunta a ese ejecutable. Si faltan en otro equipo, genera ambos con el script de compilación.
 - **Rama `aula-ink`.** Las entregas 0.1.4 (borrador nuevo, Borrar todo, barra animada y arreglos de herramientas) y 0.1.5 (arranque en Cursor, color sin retraso, suavizado del ratón) van sobre los cambios de `30fdd73` y `7f6bbee`. `origin` corresponde a ppInk. Aula Ink conserva la [licencia MIT](license.txt) y los créditos de ppInk y gInk. Los cambios propios llevan el crédito de AdriDev.
 - **Uso en clase.** La [guía portable](ABRIR-AULA-INK.txt) se incluye en el ZIP. El [README](readme.md) es el índice público del repositorio.
 - **Entradas para agentes.** Codex y OpenCode tienen [AGENTS.md](AGENTS.md). Claude Code accede a las mismas instrucciones mediante [CLAUDE.md](CLAUDE.md). Desde otro agente, abre la raíz de Aula Ink y lee esta guía. [Reglas de OpenCode](https://opencode.ai/docs/rules/) · [Importaciones en Claude Code](https://code.claude.com/docs/en/memory#share-one-file-with-other-coding-tools)
@@ -17,7 +17,7 @@ Ejecuta desde la raíz de Aula Ink en PowerShell. Si ya usas una copia de esta v
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build-AulaInk.ps1
-$exe = (Resolve-Path -LiteralPath '.\release\AulaInk-0.1.9-x64\AulaInk.exe').Path
+$exe = (Resolve-Path -LiteralPath '.\release\AulaInk-0.1.10-x64\AulaInk.exe').Path
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Smoke-AulaInk.ps1 -Executable $exe
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Classroom-AulaInk.ps1 -Executable $exe
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Measure-AulaInk.ps1 -Executable $exe -RequireNative
@@ -58,6 +58,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Input-AulaI
 
 ## Evidencia de la entrega y pruebas pendientes
 
+- **0.1.10.** Lupa nueva ([ClassroomLens.cs](src/ClassroomLens.cs)):
+  - **Qué pasaba.** La lupa de ppInk (`ZoomForm`, con dos `PictureBox` dentro de un `GroupBox`) se veía como un cuadro blanco con una tira de imagen a 175 %. Además era una ventana normal que activaba su ventana y le quitaba el foco a la pizarra.
+  - **Lupa nueva.** Es una ventana redonda en capas con alfa por píxel. Es transparente a los clics y no se activa: los clics pasan a la pizarra o a PowerPoint.
+    - Va al lado del puntero y cambia de lado cerca de los bordes. Marca el punto con una cruz y muestra el aumento.
+    - Ctrl + rueda cambia el aumento de ×1,5 a ×6. Se refresca a unos 60 Hz al moverse y unas 8 veces por segundo en reposo.
+  - **Sin exclusión de capturas.** Se probó `SetWindowDisplayAffinity` y se quitó: la lupa debe verse al compartir pantalla. Con un desplazamiento de 0,72 × diámetro nunca toca la zona que amplía en todo el rango de aumento.
+  - **Integración.** Esc, «Salir del zoom» y `StopAllZooms` la cierran. `ZoomForm` solo se usa con la barra original.
 - **0.1.9.** Foco y herramientas avanzadas:
   - **Foco** ([FormCollection.Focus.cs](src/FormCollection.Focus.cs), Más > Foco). Se dibuja un rectángulo o un círculo y todo lo demás se tapa. Se mueve arrastrando por dentro y se redimensiona desde bordes y esquinas (asas de 12 px).
     - Sigue visible al dibujar y en Cursor, que deja pasar los clics a PowerPoint. Esc lo quita antes que cerrar la pizarra.

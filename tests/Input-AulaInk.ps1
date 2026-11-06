@@ -183,9 +183,9 @@ try {
     Drag @([Drawing.Point]::new(900, 500), [Drawing.Point]::new(900, 550))
     Assert ((& $top 0) -gt $y0) '«Desplazar toda la página» did not move the strokes.'
     [void]$canvas.GetType().GetMethod('ClassroomMagnifier', $flags).Invoke($canvas, $null); Pump 300
-    Assert ($canvas.ZoomForm.Visible) 'The magnifier did not open.'
+    Assert ($canvas.GetType().GetProperty('LensVisible', $flags).GetValue($canvas)) 'The magnifier did not open.'
     [void]$canvas.GetType().GetMethod('ClassroomMagnifier', $flags).Invoke($canvas, $null); Pump 200
-    Assert (!$canvas.ZoomForm.Visible) 'The magnifier did not close.'
+    Assert (!$canvas.GetType().GetProperty('LensVisible', $flags).GetValue($canvas)) 'The magnifier did not close.'
     [void]$canvas.GetType().GetMethod('ClassroomZoomArea', $flags).Invoke($canvas, $null); Pump 200
     Drag @([Drawing.Point]::new(300, 250), [Drawing.Point]::new(700, 500))
     Pump 400

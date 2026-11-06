@@ -1,4 +1,4 @@
-Aula Ink 0.1.9 · Pizarra portable para Windows x64
+Aula Ink 0.1.10 · Pizarra portable para Windows x64
 © 2026 AdriDev · Cambios de Aula Ink
 
 Abre AulaInk.exe desde la carpeta extraída. Mantén junto al ejecutable los
@@ -23,7 +23,8 @@ activo: tus clics siguen llegando a PowerPoint hasta que eliges Lápiz o un colo
   Dibuja el área con el ratón; arrástrala para moverla y desde los bordes cambia
   su tamaño. Sigue visible con Lápiz y con Cursor. Esc o Más > Foco > Quitar foco.
 • Más > Herramientas avanzadas: seleccionar y mover (lazo), mover o copiar un trazo,
-  desplazar la página, cambiar color o grosor de un trazo, lupa, ampliar una zona
+  desplazar la página, cambiar color o grosor de un trazo, lupa (Ctrl + rueda cambia
+  el aumento), ampliar una zona
   (Esc vuelve) e imágenes y sellos.
 • Más contiene páginas, capturas, archivos y herramientas avanzadas.
   Para capturar, arrastra una región y pulsa Esc si quieres cancelar.

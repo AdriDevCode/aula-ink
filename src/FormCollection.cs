@@ -1634,6 +1634,8 @@ namespace gInk
         {
             if (Root.PointerMode)   // Wheel shall not be taken into account in edit mode
                 return;
+            if (((GetKeyState(VK_CONTROL)) & 0x8000) != 0 && ChangeLensZoom(Math.Sign(e.Delta)))
+                return; // Ctrl + wheel: magnification of the Aula Ink lens
             if (ZoomForm.Visible && ((GetKeyState(VK_CONTROL)) & 0x8000) != 0)
             {
                 int t = Math.Sign(e.Delta);
@@ -7297,6 +7299,7 @@ namespace gInk
 
         public void StopAllZooms()
         {
+            HideClassroomLens();
             ZoomForm.Hide();
             if (ZoomCaptured)
             {
