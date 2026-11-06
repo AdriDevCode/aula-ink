@@ -5,6 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Stroke = Microsoft.Ink.Stroke;
 
 namespace gInk
 {
@@ -47,21 +48,21 @@ namespace gInk
         private readonly Font menuHeaderFont = new Font("Segoe UI Semibold", 8.5f);
         private static readonly int[] Widths = { 2, 4, 6, 9, 13 };
         private static readonly (string Name, int Size)[] EraserSizes = { ("Pequeño", 14), ("Mediano", 28), ("Grande", 56), ("Muy grande", 100) };
-        // Cursor, Lápiz, Resaltar, Borrador, Formas, Texto, Deshacer, Rehacer, Borrar todo, Más, Ayuda
-        private static readonly int[] CompactActions = { 34, 62, 34, 34, 34, 34, 34, 34, 34, 34, 34 };
+        // Cursor, Lápiz, Resaltar, Borrador, Formas, Texto, Mover, Deshacer, Rehacer, Borrar todo, Más, Ayuda
+        private static readonly int[] CompactActions = { 34, 62, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34 };
         private static readonly int[] ModeWidths = { 89, 74, 70 };
         private static readonly int[] ShapeTools =
         {
             Tools.Line, Tools.Poly, Tools.Rect, Tools.Oval, Tools.StartArrow, Tools.EndArrow, Tools.NumberTag
         };
 
-        private const int ActCursor = 0, ActPen = 1, ActHighlight = 2, ActEraser = 3, ActShapes = 4, ActText = 5,
-            ActUndo = 6, ActRedo = 7, ActClear = 8, ActMore = 9, ActHelp = 10;
+        private const int ActCursor = 0, ActPen = 1, ActHighlight = 2, ActEraser = 3, ActShapes = 4, ActText = 5, ActMove = 6,
+            ActUndo = 7, ActRedo = 8, ActClear = 9, ActMore = 10, ActHelp = 11;
 
         private FormCollection Canvas => root.FormCollection;
 
         /// <summary>True while a menu or dialog of the bar is open: its keys are not board shortcuts.</summary>
-        internal bool BlocksHotkeys => modalDepth > 0 || (popup != null && !popup.IsDisposed && popup.Visible) || DateTime.Now < quietUntil;
+        internal bool BlocksHotkeys => modalDepth > 0 || sheetOpen || (popup != null && !popup.IsDisposed && popup.Visible) || DateTime.Now < quietUntil;
 
         internal ClassroomToolbar(Root root)
         {
@@ -82,15 +83,15 @@ namespace gInk
 
             modes = new[]
             {
-                Button("Escritorio", "screen", "Dibuja sobre PowerPoint, un PDF o el navegador.", () => Canvas.SetClassroomSurface(ClassroomSurface.Desktop)),
-                Button("Oscura", "moon", "Abre la pizarra oscura y adapta los colores.", () => Canvas.SetClassroomSurface(ClassroomSurface.Dark)),
-                Button("Blanca", "sun", "Abre la pizarra blanca y adapta los colores.", () => Canvas.SetClassroomSurface(ClassroomSurface.White))
+                Button("Escritorio", "screen", "Dibuja sobre PowerPoint, un PDF o el navegador." + K("desktop"), () => Canvas.SetClassroomSurface(ClassroomSurface.Desktop)),
+                Button("Oscura", "moon", "Abre la pizarra oscura y adapta los colores." + K("dark"), () => Canvas.SetClassroomSurface(ClassroomSurface.Dark)),
+                Button("Blanca", "sun", "Abre la pizarra blanca y adapta los colores." + K("white"), () => Canvas.SetClassroomSurface(ClassroomSurface.White))
             };
             string[] colors = { "Tinta principal", "Azul", "Rojo", "Verde", "Ámbar" };
-            swatches = colors.Select((name, index) => Button(name, "", "Usar " + name.ToLowerInvariant() + ".", () => PickColor(index))).ToArray();
-            colorPicker = Button("Color", "", "Abre el selector de color personalizado.", ShowColorPicker);
+            swatches = colors.Select((name, index) => Button(name, "", "Usar " + name.ToLowerInvariant() + "." + K("color" + index), () => PickColor(index))).ToArray();
+            colorPicker = Button("Color", "", "Elige cualquier otro color." + K("colorCustom"), ShowColorPicker);
             colorPicker.InlineSwatch = true;
-            width = Button("Grosor", "", "Ajusta el ancho del trazo.", ShowWidths);
+            width = Button("Grosor", "", "Ajusta el ancho del trazo y el suavizado." + K("wider") + " / " + ClassroomShortcuts.Of("thinner"), ShowWidths);
             width.HasMenu = true;
 
             grip = Button("Mover barra", "grip", "Arrastra para mover la barra.", null);
@@ -124,30 +125,37 @@ namespace gInk
 
             actions = new[]
             {
-                Button("Cursor", "cursor", "Vuelve al escritorio y deja pasar los clics a la aplicación de debajo. Tócalo otra vez para seguir dibujando.", CanvasAction(c => c.ToggleClassroomPointer())),
-                Button("Lápiz", "pen", "Dibuja a mano alzada con ratón o lápiz digital.", () => Canvas.RestoreClassroomPen(false)),
-                Button("Resaltar", "highlight", "Marca texto con tinta ancha y translúcida.", () => Canvas.RestoreClassroomPen(true)),
-                Button("Borrador", "eraser", "Arrastra el círculo sobre la tinta para borrarla. Toca otra vez Borrador (o clic derecho) para el tamaño, el modo y borrar toda la página.", EraserClicked),
-                Button("Formas", "shapes", "Línea, flecha, rectángulo, elipse, polilínea y numeración. Arrastra con el botón derecho para dibujar desde el centro.", ShowShapes),
-                Button("Texto", "text", "Haz clic donde quieras escribir, escribe y pulsa Enter.", () => Canvas.SelectClassroomTool(Tools.txtLeftAligned)),
-                Button("Deshacer", "undo", "Revierte el último cambio de la página" + Shortcut(root.Hotkey_Undo) + ".", CanvasAction(c => c.ClassroomUndo())),
-                Button("Rehacer", "redo", "Recupera lo que deshiciste" + Shortcut(root.Hotkey_Redo) + ".", CanvasAction(c => c.ClassroomRedo())),
-                Button("Borrar todo", "trash", "Vacía la página de una vez. Deshacer la recupera.", ClearPage),
-                Button("Más", "more", "Páginas, capturas, archivos, ajustes y herramientas avanzadas.", ShowMore),
-                Button("Ayuda", "help", "Consulta qué hace cada herramienta y sus atajos.", ShowHelp)
+                Button("Cursor", "cursor", "Deja la herramienta y vuelve al escritorio: los clics pasan a la presentación. Tócalo otra vez para seguir dibujando.  Atajos: Esc · Ctrl + Alt + C desde cualquier programa", CanvasAction(c => c.ToggleClassroomPointer())),
+                Button("Lápiz", "pen", "Dibuja a mano alzada con ratón o lápiz digital." + K("pen") + " · Ctrl + Alt + L desde cualquier programa", () => Canvas.RestoreClassroomPen(false)),
+                Button("Resaltar", "highlight", "Marca texto con tinta ancha y translúcida." + K("highlight"), () => Canvas.RestoreClassroomPen(true)),
+                Button("Borrador", "eraser", "Arrastra el círculo sobre la tinta para borrarla. Toca otra vez Borrador (o clic derecho) para el tamaño, el modo y borrar toda la página." + K("eraser"), EraserClicked),
+                Button("Formas", "shapes", "Línea, flecha, rectángulo, elipse, polilínea y numeración. Arrastra con el botón derecho para dibujar desde el centro.  Atajos: Mayús + L, A, R, C, P, N", ShowShapes),
+                Button("Texto", "text", "Haz clic donde quieras escribir, escribe y pulsa Enter." + K("text"), () => Canvas.SelectClassroomTool(Tools.txtLeftAligned)),
+                Button("Mover", "move", "Arrastra un trazo, un texto o una forma para cambiarlo de lugar. Toca otra vez Mover (o clic derecho) para mover varios a la vez, copiar o desplazar toda la página." + K("move"), MoveClicked),
+                Button("Deshacer", "undo", "Revierte el último cambio de la página." + K("undo"), CanvasAction(c => c.ClassroomUndo())),
+                Button("Rehacer", "redo", "Recupera lo que deshiciste." + K("redo"), CanvasAction(c => c.ClassroomRedo())),
+                Button("Borrar todo", "trash", "Vacía la página de una vez. Deshacer la recupera." + K("clear"), ClearPage),
+                Button("Más", "more", "Foco, páginas, capturas, archivos, ajustes y herramientas avanzadas.", ShowMore),
+                Button("Ayuda", "help", "Consulta qué hace cada herramienta y todos los atajos." + K("help"), ShowHelp)
             };
             actions[ActEraser].HasMenu = true;
             actions[ActShapes].HasMenu = true;
+            actions[ActMove].HasMenu = true;
+            actions[ActMove].MouseUp += (sender, args) =>
+            {
+                if (args.Button == MouseButtons.Right && !Canvas.IC.CollectingInk)
+                    ShowMoveMenu();
+            };
             actions[ActEraser].MouseUp += (sender, args) =>
             {
                 if (args.Button == MouseButtons.Right && !Canvas.IC.CollectingInk)
                     ShowEraserMenu();
             };
-            hide = Button("Minimizar barra", "hide", "Pliega las herramientas y deja la pizarra a la vista.", () => SetCollapsed(true));
+            hide = Button("Minimizar barra", "hide", "Pliega las herramientas y deja la pizarra a la vista." + K("collapse"), () => SetCollapsed(true));
             hide.Compact = true;
             restore = Button("Aula Ink", "restore", "Maximiza la barra y recupera las herramientas.", () => SetCollapsed(false));
             restore.AccessibleName = "Maximizar barra";
-            orientation = Button("Cambiar orientación", "orientation", "Alterna entre barra horizontal y vertical.", () =>
+            orientation = Button("Cambiar orientación", "orientation", "Alterna entre barra horizontal y vertical." + K("orientation"), () =>
             {
                 vertical = !vertical;
                 toast?.Dismiss();
@@ -225,7 +233,9 @@ namespace gInk
         /// </summary>
         private void HandInputToBoard()
         {
-            if (root.PointerMode || modalDepth > 0 || Canvas == null || !Canvas.Visible || Canvas.IsDisposed)
+            if (root.PointerMode || modalDepth > 0 || sheetOpen || Canvas == null || !Canvas.Visible || Canvas.IsDisposed)
+                return;
+            if (Form.ActiveForm is ClassroomTextEditor)
                 return;
             if (Form.ActiveForm != Canvas)
                 Canvas.Activate();
@@ -399,7 +409,7 @@ namespace gInk
         private void LayoutVertical(Point anchor, int availableHeight)
         {
             // grip + 3 boards + 11 actions + color + width + orientation + minimize, plus the swatches
-            int row = Math.Max(Px(22), Math.Min(Px(30), (availableHeight - Px(120)) / 19));
+            int row = Math.Max(Px(22), Math.Min(Px(30), (availableHeight - Px(120)) / 20));
             int y = Px(4);
             int contentWidth = Px(34);
             grip.SetBounds(Px(4), y, contentWidth, row);
@@ -409,7 +419,7 @@ namespace gInk
                 button.Compact = true;
                 button.SetBounds(Px(4), y, contentWidth, row);
                 y += row;
-                if (button == modes[2] || button == actions[ActText] || button == actions[ActClear])
+                if (button == modes[2] || button == actions[ActMove] || button == actions[ActClear])
                     y += Px(3);
             }
             for (int i = 0; i < swatches.Length; i++)
@@ -571,6 +581,7 @@ namespace gInk
             actions[ActEraser].SelectedState = root.EraserMode;
             actions[ActShapes].SelectedState = root.CurrentPen >= 0 && Array.IndexOf(ShapeTools, root.ToolSelected) >= 0;
             actions[ActText].SelectedState = root.CurrentPen >= 0 && (root.ToolSelected == Tools.txtLeftAligned || root.ToolSelected == Tools.txtRightAligned);
+            actions[ActMove].SelectedState = MoveActive;
             actions[ActUndo].Dimmed = root.UndoDepth <= 0;
             actions[ActRedo].Dimmed = root.RedoDepth <= 0;
             actions[ActClear].Dimmed = Canvas.IC.Ink.Strokes.Count == 0;
@@ -613,6 +624,59 @@ namespace gInk
                 Toast("Borrador listo: arrastra sobre la tinta",
                     "Toca otra vez Borrador para el tamaño o para borrar toda la página.");
             }
+        }
+
+        /// <summary>Mover, Copiar, Desplazar página or the lasso selection is active.</summary>
+        private bool MoveActive => !root.PointerMode && (root.LassoMode || root.PanMode ||
+            (root.CurrentPen >= 0 && (root.ToolSelected == Tools.Move || root.ToolSelected == Tools.Copy)));
+
+        private bool moveHintShown;
+
+        /// <summary>First click: drag strokes to move them. Click again (or right click): the options.</summary>
+        private void MoveClicked()
+        {
+            if (MoveActive)
+            {
+                ShowMoveMenu();
+                return;
+            }
+            StartMove();
+        }
+
+        private void StartMove()
+        {
+            Canvas.UseClassroomEditTool(Tools.Move, keepSelection: Canvas.ClassroomSelection().Length > 0);
+            if (!moveHintShown)
+            {
+                moveHintShown = true;
+                Toast("Mover: arrastra lo que quieres cambiar de lugar",
+                      "Toca otra vez Mover para mover varios a la vez. Esc vuelve al Cursor.");
+            }
+        }
+
+        private void ShowMoveMenu()
+        {
+            OpenMenu(actions[ActMove], menu =>
+            {
+                Header(menu, "Mover");
+                Sc(Entry(menu, "Mover un trazo", StartMove, GlyphImage("move")), "move").Checked =
+                    root.CurrentPen >= 0 && root.ToolSelected == Tools.Move && !root.LassoMode;
+                Sc(Entry(menu, "Mover varios (rodearlos con el lazo)", () =>
+                {
+                    Canvas.ClassroomSelect();
+                    Toast("Rodea los trazos que quieres mover", "Luego arrástralos. Supr los borra.");
+                }, GlyphImage("select")), "select").Checked = root.LassoMode;
+                Sc(Entry(menu, "Copiar un trazo", () =>
+                {
+                    Canvas.UseClassroomEditTool(Tools.Copy);
+                    Toast("Arrastra un trazo para dejar una copia");
+                }, GlyphImage("copy")), "copyStroke").Checked = root.CurrentPen >= 0 && root.ToolSelected == Tools.Copy;
+                Sc(Entry(menu, "Desplazar toda la página", () =>
+                {
+                    Canvas.ClassroomPanPage();
+                    Toast("Arrastra para desplazar todos los trazos");
+                }, GlyphImage("move")), "pan").Checked = root.PanMode;
+            });
         }
 
         private void ClearPage()
@@ -675,21 +739,232 @@ namespace gInk
             }
         }
 
+        private static readonly List<Color> RecentColors = new List<Color>();
+
+        private static void Remember(Color color)
+        {
+            RecentColors.RemoveAll(c => c.ToArgb() == color.ToArgb());
+            RecentColors.Insert(0, color);
+            if (RecentColors.Count > 8) RecentColors.RemoveAt(8);
+        }
+
+        /// <summary>Modern color popup: a palette of clear classroom colors, the recent ones and «Más colores…».</summary>
         private void ShowColorPicker()
         {
-            RunModal(() =>
+            OpenMenu(colorPicker, menu =>
             {
-                using (var dialog = new ColorDialog
+                Color current = Canvas.IC.DefaultDrawingAttributes.Color;
+                Header(menu, "Colores");
+                AddGrid(menu, ClassroomColorGrid.Palette, current, PickCustomColor);
+                if (RecentColors.Count > 0)
                 {
-                    Color = Canvas.IC.DefaultDrawingAttributes.Color,
-                    FullOpen = true,
-                    AnyColor = true,
-                    SolidColorOnly = true
-                })
-                    if (dialog.ShowDialog(this) == DialogResult.OK)
-                        Canvas.UseClassroomCustomColor(dialog.Color);
+                    Header(menu, "Recientes");
+                    AddGrid(menu, RecentColors.ToArray(), current, PickCustomColor);
+                }
+                menu.Items.Add(new ToolStripSeparator());
+                Entry(menu, "Más colores…", () => RunModal(() =>
+                {
+                    using (var dialog = new ColorDialog { Color = Canvas.IC.DefaultDrawingAttributes.Color, FullOpen = true, AnyColor = true, SolidColorOnly = true })
+                        if (dialog.ShowDialog(this) == DialogResult.OK)
+                            PickCustomColor(dialog.Color);
+                }), GlyphImage("settings"));
             });
         }
+
+        private void PickCustomColor(Color color)
+        {
+            CloseMenu();
+            Remember(color);
+            Canvas.UseClassroomCustomColor(color);
+            RefreshState();
+            HandInputToBoard();
+        }
+
+        private void AddGrid(ToolStrip menu, Color[] colors, Color current, Action<Color> pick)
+        {
+            var grid = new ClassroomColorGrid(colors, current, scale, pick);
+            menu.Items.Add(new ToolStripControlHost(grid) { AutoSize = false, Size = grid.Size, Margin = new Padding(Px(6), Px(2), Px(6), Px(4)), Padding = Padding.Empty });
+        }
+
+        // ----- Stroke editor -----
+
+        /// <summary>
+        /// Compact editor next to a stroke (Cambiar color o grosor): color, width, fill of shapes and
+        /// delete. Every change is applied at once and is one undo step.
+        /// </summary>
+        internal void ShowStrokeEditor(Stroke[] strokes, Point screen)
+        {
+            strokes = strokes.Where(s => !s.Deleted).ToArray();
+            if (strokes.Length == 0) return;
+            OpenMenuAt(screen, menu =>
+            {
+                Header(menu, strokes.Length == 1 ? "Este trazo" : strokes.Length + " trazos");
+                AddGrid(menu, ClassroomColorGrid.Palette, strokes[0].DrawingAttributes.Color, color =>
+                {
+                    CloseMenu();
+                    foreach (var s in strokes)
+                    {
+                        var a = s.DrawingAttributes.Clone();
+                        a.Color = color;
+                        s.DrawingAttributes = a;
+                    }
+                    Canvas.CommitClassroomEdit();
+                });
+                bool hasText = strokes.Any(s => s.ExtendedProperties.Contains(Root.TEXT_GUID));
+                if (!hasText)
+                {
+                    menu.Items.Add(new ToolStripSeparator());
+                    Header(menu, "Grosor");
+                    float px = root.HiMetricToPixel(strokes[0].DrawingAttributes.Width);
+                    foreach (int value in Widths)
+                    {
+                        int w = value;
+                        Entry(menu, w + " px", () =>
+                        {
+                            foreach (var s in strokes)
+                            {
+                                var a = s.DrawingAttributes.Clone();
+                                bool highlight = a.Transparency == ClassroomPalette.HighlightTransparency;
+                                a.Width = root.PixelToHiMetric(highlight ? w * 3 : w);
+                                s.DrawingAttributes = a;
+                            }
+                            Canvas.CommitClassroomEdit();
+                        }, LineImage(w)).Checked = Math.Abs(px - w) < .6f;
+                    }
+                }
+                menu.Items.Add(new ToolStripSeparator());
+                var delete = Entry(menu, strokes.Length == 1 ? "Eliminar este trazo" : "Eliminar los trazos", () =>
+                {
+                    foreach (var s in strokes)
+                        Canvas.DeleteStrokeFromBar(s);
+                    Canvas.CommitClassroomEdit();
+                }, GlyphImage("trash", ClassroomButton.Danger));
+                delete.ForeColor = ClassroomButton.Danger;
+                delete.ShortcutKeyDisplayString = strokes.Length > 1 ? "Supr" : "";
+            });
+        }
+
+        // ----- Shortcuts -----
+
+        private static string K(string id)
+        {
+            string s = ClassroomShortcuts.Of(id);
+            return s.Length == 0 ? "" : "  Atajo: " + s;
+        }
+
+        internal void HandInputToBoardPublic() => HandInputToBoard();
+
+        /// <summary>Runs a keyboard shortcut (see ClassroomShortcuts). Same effect as the button.</summary>
+        internal void RunShortcut(string id)
+        {
+            if (Canvas == null || !Canvas.Visible || Canvas.IC.CollectingInk || BlocksHotkeys)
+                return;
+            toast?.Dismiss();
+            switch (id)
+            {
+                case "pen": Canvas.RestoreClassroomPen(false); break;
+                case "highlight": Canvas.RestoreClassroomPen(true); break;
+                case "eraser": Canvas.SelectClassroomEraser(); break;
+                case "text": Canvas.SelectClassroomTool(Tools.txtLeftAligned); Toast("Texto", "Haz clic donde quieras escribir."); break;
+                case "line": Canvas.SelectClassroomTool(Tools.Line); break;
+                case "arrow": Canvas.SelectClassroomTool(Tools.EndArrow); break;
+                case "rect": Canvas.SelectClassroomTool(Tools.Rect); break;
+                case "ellipse": Canvas.SelectClassroomTool(Tools.Oval); break;
+                case "poly": Canvas.SelectClassroomTool(Tools.Poly); break;
+                case "number": Canvas.SelectClassroomTool(Tools.NumberTag); break;
+                case "colorCustom": ShowColorPicker(); return;
+                case "wider": StepWidth(1); break;
+                case "thinner": StepWidth(-1); break;
+                case "desktop": Canvas.SetClassroomSurface(ClassroomSurface.Desktop); break;
+                case "dark": Canvas.SetClassroomSurface(ClassroomSurface.Dark); break;
+                case "white": Canvas.SetClassroomSurface(ClassroomSurface.White); break;
+                case "undo": Canvas.ClassroomUndo(); break;
+                case "redo": Canvas.ClassroomRedo(); break;
+                case "clear": ClearPage(); break;
+                case "deleteSelection":
+                    int count = Canvas.ClassroomSelection().Length;
+                    Canvas.DeleteClassroomSelection();
+                    if (count > 0) Toast(count == 1 ? "Trazo eliminado" : count + " trazos eliminados", "Ctrl + Z lo recupera.");
+                    break;
+                case "pageNext": GoToPage(true); break;
+                case "pagePrev": GoToPage(false); break;
+                case "save": RunModal(() => Canvas.ClassroomFiles(true)); break;
+                case "open": RunModal(() => Canvas.ClassroomFiles(false)); break;
+                case "capture": Canvas.ClassroomCapture(); return;
+                case "focus":
+                    if (Canvas.FocusKind != FocusShape.None) { Canvas.RemoveClassroomFocus(); Toast("Foco quitado"); }
+                    else StartFocus(FocusShape.Rectangle);
+                    break;
+                case "focusCircle": StartFocus(FocusShape.Ellipse); break;
+                case "magnifier":
+                    Canvas.ClassroomMagnifier();
+                    if (Canvas.LensVisible) Toast("Lupa activa", "Ctrl + rueda cambia el aumento. Esc la quita.");
+                    break;
+                case "zoomArea": Canvas.ClassroomZoomArea(); Toast("Arrastra un rectángulo para ampliarlo", "Esc vuelve a la vista normal."); break;
+                case "select": Canvas.ClassroomSelect(); Toast("Rodea los trazos que quieres mover", "Supr los borra · Esc termina."); break;
+                case "move": StartMove(); break;
+                case "moveStroke": Canvas.UseClassroomEditTool(Tools.Move); Toast("Arrastra un trazo para moverlo"); break;
+                case "copyStroke": Canvas.UseClassroomEditTool(Tools.Copy); Toast("Arrastra un trazo para dejar una copia"); break;
+                case "pan": Canvas.ClassroomPanPage(); Toast("Arrastra para desplazar todos los trazos"); break;
+                case "editStroke": EditStrokeOrSelection(); break;
+                case "images": RunModal(() => Canvas.ClassroomImages()); break;
+                case "help": ShowShortcutSheet(); return;
+                case "orientation": vertical = !vertical; LayoutBar(); Reveal(.7); break;
+                case "collapse": SetCollapsed(!collapsed); break;
+                case "settings": root.OpenClassroomOptions(); return;
+                default:
+                    if (id.StartsWith("color") && int.TryParse(id.Substring(5), out int slot)) PickColor(slot);
+                    break;
+            }
+            RefreshState();
+        }
+
+        private void StepWidth(int direction)
+        {
+            int index = Array.IndexOf(Widths, Canvas.ClassroomWidth);
+            if (index < 0) index = 1;
+            index = Math.Max(0, Math.Min(Widths.Length - 1, index + direction));
+            Canvas.SetClassroomWidth(Widths[index]);
+            Toast("Grosor " + Widths[index] + " px");
+        }
+
+        private void EditStrokeOrSelection()
+        {
+            var selected = Canvas.ClassroomSelection();
+            if (selected.Length > 0)
+            {
+                ShowStrokeEditor(selected, Cursor.Position);
+                return;
+            }
+            Canvas.SelectClassroomTool(Tools.Edit);
+            Toast("Haz clic en el trazo que quieres cambiar", "En un texto, se abre para editarlo.");
+        }
+
+        private ClassroomShortcutSheet sheet;
+
+        internal void ShowShortcutSheet()
+        {
+            CloseMenu();
+            toast?.Dismiss();
+            if (sheet != null && !sheet.IsDisposed)
+            {
+                sheet.Close();
+                return;
+            }
+            sheet = new ClassroomShortcutSheet(Screen.FromControl(this), DeviceDpi / 96f);
+            sheetOpen = true;
+            sheet.FormClosed += (s, e) =>
+            {
+                sheetOpen = false;
+                quietUntil = DateTime.Now.AddMilliseconds(400);
+                ClassroomShortcuts.Reset();
+                BeginInvoke(new Action(HandInputToBoard));
+            };
+            sheet.Show();
+            sheet.Activate();
+        }
+
+        private bool sheetOpen;
 
         private void ShowWidths()
         {
@@ -715,24 +990,32 @@ namespace gInk
             {
                 int tool = root.CurrentPen >= 0 ? root.ToolSelected : -99;
                 Header(menu, "Formas");
-                Shape(menu, "Línea", "line", Tools.Line, tool == Tools.Line);
-                Shape(menu, "Flecha", "arrow", Tools.EndArrow, tool == Tools.EndArrow || tool == Tools.StartArrow);
-                Shape(menu, "Rectángulo", "rect", Tools.Rect, tool == Tools.Rect);
-                Shape(menu, "Elipse", "ellipse", Tools.Oval, tool == Tools.Oval);
-                Shape(menu, "Polilínea", "poly", Tools.Poly, tool == Tools.Poly);
-                Shape(menu, "Numerar", "number", Tools.NumberTag, tool == Tools.NumberTag);
+                Shape(menu, "Línea", "line", Tools.Line, tool == Tools.Line, "line");
+                Shape(menu, "Flecha", "arrow", Tools.EndArrow, tool == Tools.EndArrow || tool == Tools.StartArrow, "arrow");
+                Shape(menu, "Rectángulo", "rect", Tools.Rect, tool == Tools.Rect, "rect");
+                Shape(menu, "Círculo / elipse", "ellipse", Tools.Oval, tool == Tools.Oval, "ellipse");
+                Shape(menu, "Polilínea", "poly", Tools.Poly, tool == Tools.Poly, "poly");
+                Shape(menu, "Numerar", "number", Tools.NumberTag, tool == Tools.NumberTag, "number");
             });
         }
 
-        private void Shape(ToolStrip menu, string label, string glyph, int tool, bool active) =>
-            Entry(menu, label, () => Canvas.SelectClassroomTool(tool), GlyphImage(glyph)).Checked = active;
+        private void Shape(ToolStrip menu, string label, string glyph, int tool, bool active, string shortcut) =>
+            Sc(Entry(menu, label, () => Canvas.SelectClassroomTool(tool), GlyphImage(glyph)), shortcut).Checked = active;
+
+        /// <summary>Shows the keyboard shortcut at the right of a menu entry.</summary>
+        private static ToolStripMenuItem Sc(ToolStripMenuItem item, string id)
+        {
+            item.ShortcutKeyDisplayString = ClassroomShortcuts.Of(id);
+            item.ShowShortcutKeys = true;
+            return item;
+        }
 
         private void ShowEraserMenu()
         {
             OpenMenu(actions[ActEraser], menu =>
             {
                 bool whole = root.EraserWholeStroke;
-                Header(menu, "Cómo borra");
+                Header(menu, "Cómo borra  ·  B");
                 Entry(menu, "Parte del trazo (como una goma)", () => Canvas.SetClassroomEraser(root.EraserSize, false), GlyphImage("eraser")).Checked = !whole;
                 Entry(menu, "Trazo completo al tocarlo", () => Canvas.SetClassroomEraser(root.EraserSize, true), GlyphImage("pen")).Checked = whole;
                 menu.Items.Add(new ToolStripSeparator());
@@ -743,7 +1026,7 @@ namespace gInk
                     Entry(menu, size.Name, () => Canvas.SetClassroomEraser(value, root.EraserWholeStroke), DotImage(value)).Checked = root.EraserSize == value;
                 }
                 menu.Items.Add(new ToolStripSeparator());
-                var clear = Entry(menu, "Borrar toda la página", ClearPage, GlyphImage("trash", ClassroomButton.Danger));
+                var clear = Sc(Entry(menu, "Borrar toda la página", ClearPage, GlyphImage("trash", ClassroomButton.Danger)), "clear");
                 clear.ForeColor = ClassroomButton.Danger;
                 clear.Enabled = Canvas.IC.Ink.Strokes.Count > 0;
             });
@@ -756,8 +1039,8 @@ namespace gInk
                 // Foco: show only one area of the screen.
                 bool focusOn = Canvas.FocusKind != FocusShape.None;
                 var focus = Entry(menu, focusOn ? "Foco · activo" : "Foco: mostrar solo una zona", null, GlyphImage("focus"));
-                Entry(focus.DropDown, "Rectángulo", () => StartFocus(FocusShape.Rectangle), GlyphImage("rect")).Checked = Canvas.FocusKind == FocusShape.Rectangle;
-                Entry(focus.DropDown, "Círculo", () => StartFocus(FocusShape.Ellipse), GlyphImage("ellipse")).Checked = Canvas.FocusKind == FocusShape.Ellipse;
+                Sc(Entry(focus.DropDown, "Rectángulo", () => StartFocus(FocusShape.Rectangle), GlyphImage("rect")), "focus").Checked = Canvas.FocusKind == FocusShape.Rectangle;
+                Sc(Entry(focus.DropDown, "Círculo", () => StartFocus(FocusShape.Ellipse), GlyphImage("ellipse")), "focusCircle").Checked = Canvas.FocusKind == FocusShape.Ellipse;
                 if (focusOn)
                 {
                     focus.DropDown.Items.Add(new ToolStripSeparator());
@@ -766,15 +1049,15 @@ namespace gInk
                 }
                 menu.Items.Add(new ToolStripSeparator());
                 var pages = Entry(menu, "Páginas · estás en la " + (Canvas.PageIndex + 1), null, GlyphImage("page"));
-                Entry(pages.DropDown, "Página anterior", () => GoToPage(false)).Enabled = Canvas.PageIndex > 0;
-                Entry(pages.DropDown, "Página siguiente / nueva", () => GoToPage(true));
-                var clear = Entry(menu, "Borrar toda la página", ClearPage, GlyphImage("trash", ClassroomButton.Danger));
+                Sc(Entry(pages.DropDown, "Página anterior", () => GoToPage(false)), "pagePrev").Enabled = Canvas.PageIndex > 0;
+                Sc(Entry(pages.DropDown, "Página siguiente / nueva", () => GoToPage(true)), "pageNext");
+                var clear = Sc(Entry(menu, "Borrar toda la página", ClearPage, GlyphImage("trash", ClassroomButton.Danger)), "clear");
                 clear.ForeColor = ClassroomButton.Danger;
                 clear.Enabled = Canvas.IC.Ink.Strokes.Count > 0;
                 menu.Items.Add(new ToolStripSeparator());
-                Entry(menu, "Capturar una región", CanvasAction(c => c.ClassroomCapture()), GlyphImage("camera"));
-                Entry(menu, "Guardar trazos…", () => RunModal(() => Canvas.ClassroomFiles(true)), GlyphImage("save"));
-                Entry(menu, "Abrir trazos…", () => RunModal(() => Canvas.ClassroomFiles(false)), GlyphImage("open"));
+                Sc(Entry(menu, "Capturar una región", CanvasAction(c => c.ClassroomCapture()), GlyphImage("camera")), "capture");
+                Sc(Entry(menu, "Guardar trazos…", () => RunModal(() => Canvas.ClassroomFiles(true)), GlyphImage("save")), "save");
+                Sc(Entry(menu, "Abrir trazos…", () => RunModal(() => Canvas.ClassroomFiles(false)), GlyphImage("open")), "open");
                 var extras = Entry(menu, "Herramientas avanzadas", null, GlyphImage("shapes"));
                 var x = extras.DropDown;
                 Header(x, "Mover y editar trazos");
@@ -786,7 +1069,7 @@ namespace gInk
                 Entry(x, "Mover un trazo", () =>
                 {
                     Canvas.UseClassroomEditTool(Tools.Move);
-                    Toast("Arrastra un trazo para moverlo", "Lápiz vuelve a escribir.");
+                    Toast("Arrastra un trazo para moverlo", "Esc vuelve al Cursor.");
                 }, GlyphImage("move")).Checked = root.CurrentPen >= 0 && root.ToolSelected == Tools.Move;
                 Entry(x, "Copiar un trazo", () =>
                 {
@@ -798,11 +1081,7 @@ namespace gInk
                     Canvas.ClassroomPanPage();
                     Toast("Arrastra para desplazar todos los trazos", "Lápiz vuelve a escribir.");
                 }, GlyphImage("move")).Checked = root.PanMode;
-                Entry(x, "Cambiar color o grosor de un trazo", () =>
-                {
-                    Canvas.SelectClassroomTool(Tools.Edit);
-                    Toast("Haz clic en el trazo que quieres cambiar", "En un texto, se abre para editarlo.");
-                }, GlyphImage("pen")).Checked = root.CurrentPen >= 0 && root.ToolSelected == Tools.Edit;
+                Entry(x, "Cambiar color o grosor de un trazo", EditStrokeOrSelection, GlyphImage("pen")).Checked = root.CurrentPen >= 0 && root.ToolSelected == Tools.Edit;
                 x.Items.Add(new ToolStripSeparator());
                 Header(x, "Ver mejor");
                 Entry(x, "Lupa que sigue al ratón", () =>
@@ -819,12 +1098,26 @@ namespace gInk
                 if (Canvas.ZoomActive)
                     Entry(x, "Salir del zoom", () => Canvas.ClassroomStopZoom(), GlyphImage("exit"));
                 x.Items.Add(new ToolStripSeparator());
-                Entry(x, "Imágenes y sellos…", () => RunModal(() => Canvas.ClassroomImages()), GlyphImage("image"));
+                Sc(Entry(x, "Imágenes y sellos…", () => RunModal(() => Canvas.ClassroomImages()), GlyphImage("image")), "images");
                 if (Canvas.VideoAvailable)
                     Entry(x, "Grabación", () => RunModal(() => Canvas.ClassroomVideo()), GlyphImage("camera"));
                 Entry(x, "Abrir barra original de ppInk", () => root.UseLegacyToolbar(true), GlyphImage("orientation"));
+                // Shortcut of each advanced entry, shown at its right.
+                var ids = new Dictionary<string, string>
+                {
+                    ["Seleccionar y mover (lazo)"] = "select", ["Mover un trazo"] = "moveStroke", ["Copiar un trazo"] = "copyStroke",
+                    ["Desplazar toda la página"] = "pan", ["Cambiar color o grosor de un trazo"] = "editStroke",
+                    ["Lupa que sigue al ratón"] = "magnifier", ["Ampliar una zona"] = "zoomArea"
+                };
+                foreach (ToolStripItem item in x.Items)
+                    if (item is ToolStripMenuItem entry && ids.TryGetValue(entry.Text, out string id))
+                        Sc(entry, id);
+                if (Canvas.ZoomActive)
+                    foreach (ToolStripItem item in x.Items)
+                        if (item is ToolStripMenuItem entry && entry.Text == "Salir del zoom")
+                            entry.ShortcutKeyDisplayString = "Esc";
                 menu.Items.Add(new ToolStripSeparator());
-                Entry(menu, "Configuración y atajos…", root.OpenClassroomOptions, GlyphImage("settings"));
+                Sc(Entry(menu, "Configuración…", root.OpenClassroomOptions, GlyphImage("settings")), "settings");
                 Entry(menu, "Volver al escritorio y ocultar pizarra", root.StopInk, GlyphImage("screen"));
                 Entry(menu, "Salir de Aula Ink", root.ExitClassroom, GlyphImage("exit"));
             });
@@ -834,17 +1127,18 @@ namespace gInk
         {
             OpenMenu(actions[ActHelp], menu =>
             {
+                Sc(Entry(menu, "Atajos de teclado", ShowShortcutSheet, GlyphImage("help")), "help");
+                menu.Items.Add(new ToolStripSeparator());
+                AddHelp(menu, "Esc: dejar la herramienta", "Vuelve al Cursor desde cualquier herramienta. Ctrl + Alt + C lo hace también desde PowerPoint.");
                 AddHelp(menu, "Elige el fondo", "Escritorio, Oscura y Blanca conservan tus trazos.");
                 AddHelp(menu, "Escribe y resalta", "Elige un color y el grosor en la fila superior.");
                 AddHelp(menu, "Borrador", "Arrastra el círculo sobre la tinta. Tócalo otra vez para el tamaño y el modo.");
                 AddHelp(menu, "Borrar todo", "La papelera vacía la página; Deshacer la recupera.");
-                AddHelp(menu, "Texto", "Haz clic, escribe y pulsa Enter. Mayús+Enter añade una línea.");
+                AddHelp(menu, "Texto", "Haz clic, escribe y pulsa Enter. Tamaño, negrita, color y fondo en el mismo editor.");
                 AddHelp(menu, "Vuelve a tu presentación", "Cursor deja pasar los clics. Lápiz vuelve a dibujar.");
-                AddHelp(menu, "Foco (en Más)", "Muestra solo un rectángulo o círculo y tapa lo demás. Arrástralo para moverlo; Esc lo quita.");
-                AddHelp(menu, "Deshacer" + Shortcut(root.Hotkey_Undo) + " · Rehacer" + Shortcut(root.Hotkey_Redo), "Recorren los cambios de la página actual.");
+                AddHelp(menu, "Foco (en Más · F)", "Muestra solo un rectángulo o círculo y tapa lo demás. Arrástralo para moverlo; F lo quita.");
+                AddHelp(menu, "Deshacer (Ctrl + Z) · Rehacer (Ctrl + Y)", "Recorren los cambios de la página actual.");
                 AddHelp(menu, "Ocultar o mostrar" + Shortcut(root.Hotkey_Global), "Usa el mismo atajo para ocultar y volver a mostrar la barra.");
-                menu.Items.Add(new ToolStripSeparator());
-                Entry(menu, "Ver configuración de atajos…", root.OpenClassroomOptions, GlyphImage("settings"));
             });
         }
 
@@ -952,6 +1246,27 @@ namespace gInk
         private Control menuOwner;
         private Control dismissedOwner;
         private DateTime dismissedAt;
+
+        /// <summary>Same menu look, opened at a screen point (stroke editor next to the stroke).</summary>
+        private void OpenMenuAt(Point screen, Action<ContextMenuStrip> populate)
+        {
+            CloseMenu();
+            toast?.Dismiss();
+            menuOwner = null;
+            popup = new ContextMenuStrip
+            {
+                ShowImageMargin = true, BackColor = BackColor, ForeColor = ClassroomButton.TextColor,
+                Font = menuFont, ImageScalingSize = new Size(Px(18), Px(18)),
+                Renderer = new MenuRenderer()
+            };
+            popup.Closed += (sender, args) =>
+            {
+                quietUntil = DateTime.Now.AddMilliseconds(350);
+                BeginInvoke(new Action(HandInputToBoard));
+            };
+            populate(popup);
+            popup.Show(new Point(screen.X + Px(14), screen.Y + Px(10)));
+        }
 
         private void OpenMenu(Control button, Action<ContextMenuStrip> populate)
         {

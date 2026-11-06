@@ -1327,7 +1327,12 @@ namespace gInk
             catch { }
             finally
             {
-                cursorred = getCursFromDiskOrRes(Root.cursorarrowFileName, System.Windows.Forms.Cursors.NoMove2D);
+                // Aula Ink: ppInk's arrow image became a huge cursor at 175 %. Use the Windows precision
+                // cross instead: right size at any DPI and it follows the user's pointer scheme.
+                // (A wrapper of the shared handle: disposing it never destroys the system cursor.)
+                cursorred = Root.LegacyToolbar
+                    ? getCursFromDiskOrRes(Root.cursorarrowFileName, System.Windows.Forms.Cursors.NoMove2D)
+                    : new System.Windows.Forms.Cursor(System.Windows.Forms.Cursors.Cross.Handle);
             }
             try
             {
@@ -2123,6 +2128,9 @@ namespace gInk
         bool TextEdited = false;    // used to prevent random toolbar closing when using esc in a dialog box
         private DialogResult ModifyTextInStroke(Stroke stk, string txt,bool  invisibleDlg = false)
         {
+            if (!Root.LegacyToolbar)
+                return EditClassroomText(stk, false);
+
             // required to access the dialog box
             AllowInteractions(true);
             //ToThrough();
@@ -2831,7 +2839,18 @@ namespace gInk
                     Stroke minStroke;
                     if (NearestStroke(new Point(Root.CursorX, Root.CursorY), true, out minStroke, out pos, false, false) <= 1 + Root.PixelToHiMetric(Root.MinMagneticRadius() / (Root.MagneticRadius >= 0 ^ ((GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0) ? 1 : 10)))
                     {
-                        if (minStroke.ExtendedProperties.Contains(Root.TEXT_GUID))
+                        if (!Root.LegacyToolbar && minStroke.ExtendedProperties.Contains(Root.TEXT_GUID))
+                        {
+                            // Aula Ink: the text editor opens on the text; Eliminar removes it.
+                            if (EditClassroomText(minStroke, false) == DialogResult.Abort)
+                                DeleteErasedStroke(minStroke);
+                        }
+                        else if (!Root.LegacyToolbar)
+                        {
+                            // Aula Ink: a compact editor next to the stroke (color, width, delete).
+                            Root.ClassroomBar?.ShowStrokeEditor(new[] { minStroke }, System.Windows.Forms.Cursor.Position);
+                        }
+                        else if (minStroke.ExtendedProperties.Contains(Root.TEXT_GUID))
                         {
                             ModifyTextInStroke(minStroke, (string)(minStroke.ExtendedProperties[Root.TEXT_GUID].Data), Root.TextDlgHiddenOpacity <= 1.0 && Root.TextDlgHiddenModify);
                             SelectTool(Tools.Hand, Filling.Empty); // Good Idea ????
@@ -2864,7 +2883,12 @@ namespace gInk
                                               (Root.ToolSelected == Tools.txtLeftAligned) ? StringAlignment.Near : StringAlignment.Far);
                     Root.FormDisplay.DrawStrokes();
                     Root.FormDisplay.UpdateFormDisplay(true);
-                    if (ModifyTextInStroke(st, (string)(st.ExtendedProperties[Root.TEXT_GUID].Data),Root.TextDlgHiddenOpacity<=1.0) == DialogResult.Cancel)
+                    if (!Root.LegacyToolbar)
+                    {
+                        if (EditClassroomText(st, true) != DialogResult.OK)
+                            IC.Ink.DeleteStroke(st);
+                    }
+                    else if (ModifyTextInStroke(st, (string)(st.ExtendedProperties[Root.TEXT_GUID].Data),Root.TextDlgHiddenOpacity<=1.0) == DialogResult.Cancel)
                         IC.Ink.DeleteStroke(st);
                     else
                     {
@@ -5525,10 +5549,8 @@ namespace gInk
                             Root.gpPenWidthVisible = false;
                             Root.UponSubPanelUpdate = true;
                         }
-                        else if (!Root.LegacyToolbar && ZoomActive)
-                            ClassroomStopZoom();     // Esc leaves the magnifier or the zoomed area
-                        else if (FocusKind != FocusShape.None)
-                            RemoveClassroomFocus(); // Esc first removes the Foco, it never closes the board
+                        else if (!Root.LegacyToolbar)
+                            ClassroomEscape();      // Aula Ink: Esc leaves the tool and goes back to Cursor, never closes
                         else if (Root.Snapping == 0)
                             RetreatAndExit();
                     }
@@ -5707,7 +5729,13 @@ namespace gInk
                 }
             */
 
-            if (!Root.FingerInAction)
+            if (!Root.FingerInAction && !Root.LegacyToolbar)
+            {
+                // Aula Ink shortcuts (ClassroomShortcuts): they keep the classroom ink and tools.
+                if (!IC.CollectingInk)
+                    ClassroomShortcuts.Poll(Root.ClassroomBar);
+            }
+            else if (!Root.FingerInAction)
             {
                 bool control = ((short)(GetKeyState(VK_LCONTROL) | GetKeyState(VK_RCONTROL)) & 0x8000) == 0x8000;
                 //bool alt = (((short)(GetKeyState(VK_LMENU) | GetKeyState(VK_RMENU)) & 0x8000) == 0x8000);

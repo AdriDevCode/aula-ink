@@ -119,6 +119,11 @@
     <Compile Include="FormCollection.Focus.cs" />
     <Compile Include="ClassroomToast.cs" />
     <Compile Include="ClassroomLens.cs" />
+    <Compile Include="ClassroomTextEditor.cs" />
+    <Compile Include="ClassroomShortcuts.cs" />
+    <Compile Include="ClassroomShortcutSheet.cs" />
+    <Compile Include="ClassroomColorGrid.cs" />
+    <Compile Include="ClassroomTheme.cs" />
     <Compile Include="CallForm.cs">
       <SubType>Form</SubType>
     </Compile>

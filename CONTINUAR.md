@@ -4,7 +4,7 @@ Aula Ink es una pizarra portable de **AdriDev** para clases. En Escritorio anota
 
 ## Punto de partida
 
-- **Entrega local 0.1.10 del 5 de noviembre de 2026.** Ejecutable en `release/AulaInk-0.1.10-x64/AulaInk.exe` y ZIP en `release/AulaInk-0.1.10-x64.zip`. El acceso directo «Aula Ink» del escritorio del autor apunta a ese ejecutable. Si faltan en otro equipo, genera ambos con el script de compilación.
+- **Entrega local 0.2.0 del 5 de noviembre de 2026.** Ejecutable en `release/AulaInk-0.2.0-x64/AulaInk.exe` y ZIP en `release/AulaInk-0.2.0-x64.zip`. El acceso directo «Aula Ink» del escritorio del autor apunta a ese ejecutable. Si faltan en otro equipo, genera ambos con el script de compilación.
 - **Rama `aula-ink`.** Las entregas 0.1.4 (borrador nuevo, Borrar todo, barra animada y arreglos de herramientas) y 0.1.5 (arranque en Cursor, color sin retraso, suavizado del ratón) van sobre los cambios de `30fdd73` y `7f6bbee`. `origin` corresponde a ppInk. Aula Ink conserva la [licencia MIT](license.txt) y los créditos de ppInk y gInk. Los cambios propios llevan el crédito de AdriDev.
 - **Uso en clase.** La [guía portable](ABRIR-AULA-INK.txt) se incluye en el ZIP. El [README](readme.md) es el índice público del repositorio.
 - **Entradas para agentes.** Codex y OpenCode tienen [AGENTS.md](AGENTS.md). Claude Code accede a las mismas instrucciones mediante [CLAUDE.md](CLAUDE.md). Desde otro agente, abre la raíz de Aula Ink y lee esta guía. [Reglas de OpenCode](https://opencode.ai/docs/rules/) · [Importaciones en Claude Code](https://code.claude.com/docs/en/memory#share-one-file-with-other-coding-tools)
@@ -17,7 +17,7 @@ Ejecuta desde la raíz de Aula Ink en PowerShell. Si ya usas una copia de esta v
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build-AulaInk.ps1
-$exe = (Resolve-Path -LiteralPath '.\release\AulaInk-0.1.10-x64\AulaInk.exe').Path
+$exe = (Resolve-Path -LiteralPath '.\release\AulaInk-0.2.0-x64\AulaInk.exe').Path
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Smoke-AulaInk.ps1 -Executable $exe
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Classroom-AulaInk.ps1 -Executable $exe
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Measure-AulaInk.ps1 -Executable $exe -RequireNative
@@ -58,6 +58,22 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Input-AulaI
 
 ## Evidencia de la entrega y pruebas pendientes
 
+- **0.2.0.** Atajos, texto moderno y modernización de lo que quedaba:
+  - **Atajos** ([ClassroomShortcuts.cs](src/ClassroomShortcuts.cs)).
+    - **Esc** deja la herramienta y vuelve al Cursor (`ClassroomEscape`). Antes cierra lupa o zoom, o termina el ajuste del Foco. Nunca cierra la pizarra: `RetreatAndExit` ya no se llama con Esc en la barra de Aula Ink.
+    - **Teclas sueltas.** Se leen en `tiSlide` mientras la pizarra tiene el teclado: L, R, B, T, Mayús + letra para las formas, 1–5, C, +/−, E/O/W, Ctrl + Z/Y, Supr, Ctrl + Supr, Ctrl + ←/→, Ctrl + S/O, K, F, M, Z, S, H, I, F1… El bloque de atajos de ppInk ya no corre con la barra de Aula Ink: llamaba a sus herramientas sin la tinta del aula.
+    - **Globales** (`RegisterHotKey`, ids 10–12): Ctrl + Alt + C, L y F, además del ya existente Ctrl + Alt + G. Se eligieron letras que no escriben nada con AltGr en teclados en español.
+    - **Dónde se ven.** En los tooltips, a la derecha de cada entrada de menú (`Sc`) y en la hoja F1 ([ClassroomShortcutSheet.cs](src/ClassroomShortcutSheet.cs)).
+  - **Texto.**
+    - El cursor gigante era la imagen `cursorarrow` de ppInk escalada. Ahora se usan la I del sistema para Texto y la cruz del sistema para formas y edición: respetan el esquema de punteros.
+    - Editor nuevo ([ClassroomTextEditor.cs](src/ClassroomTextEditor.cs)) con vista previa en la pizarra: tamaño, N, K, 5 colores, fondo (ninguno, claro, oscuro), recuadro y Eliminar al editar.
+    - Por defecto usa Segoe UI Semibold sin recuadro, y recuerda la última elección. `FormInput` queda solo para la barra original.
+  - **Selector de color.** La paleta de 24 colores, los recientes y «Más colores…» van en un menú ([ClassroomColorGrid.cs](src/ClassroomColorGrid.cs)).
+  - **Editar trazo.** Al hacer clic en un trazo o sobre una selección se abre junto al trazo un editor con color, grosor y eliminar, en lugar del `PenModifyDlg` de ppInk.
+  - **Captura de región** (`DrawClassroomSnapping`). El fondo se oscurece. La zona elegida lleva borde de acento, esquinas marcadas y su tamaño; antes de arrastrar aparece una indicación.
+  - **Diálogos heredados.** [ClassroomTheme.cs](src/ClassroomTheme.cs) aplica el tema oscuro a Imágenes y sellos y el claro a Configuración: Segoe UI, botones planos y barra de título oscura. No cambia el diseño ni el comportamiento de esos diálogos.
+  - **Mover en la fila principal** (pedido del autor). Botón con menú: el primer clic activa Mover un trazo y el segundo abre mover varios con lazo, copiar y desplazar la página. Atajo V. La barra pasa de unos 510 a 546 px lógicos; la prueba Smoke admite hasta 560.
+  - **Prueba con ratón y teclado reales.** `Input-AulaInk.ps1` cubre ahora Mover, Esc, Ctrl + Alt + F/L, B, L, Mayús + R, 2, R y Texto: cursor I, editor, «hola» + Enter y fuente moderna.
 - **0.1.10.** Lupa nueva ([ClassroomLens.cs](src/ClassroomLens.cs)):
   - **Qué pasaba.** La lupa de ppInk (`ZoomForm`, con dos `PictureBox` dentro de un `GroupBox`) se veía como un cuadro blanco con una tira de imagen a 175 %. Además era una ventana normal que activaba su ventana y le quitaba el foco a la pizarra.
   - **Lupa nueva.** Es una ventana redonda en capas con alfa por píxel. Es transparente a los clics y no se activa: los clics pasan a la pizarra o a PowerPoint.

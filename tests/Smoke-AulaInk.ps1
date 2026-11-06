@@ -36,7 +36,9 @@ try {
     $top = $bar.GetType().GetField('topBar', $layoutFlags).GetValue($bar)
     $bottom = $bar.GetType().GetField('bottomBar', $layoutFlags).GetValue($bar)
     $scale = $bar.GetType().GetField('scale', $layoutFlags).GetValue($bar)
-    Assert ($bar.Width / $scale -le 520) 'The horizontal toolbar is wider than 520 logical pixels.'
+    # 0.2.0: Mover joined the main row (+36 px); the bar stays under 560 logical pixels.
+    Assert ($bar.Width / $scale -le 560) 'The horizontal toolbar is wider than 560 logical pixels.'
+    Assert ($null -ne $bar.Controls.Find('Mover', $true)[0]) 'Mover is missing from the main row.'
     Assert ($top.Right -eq $bottom.Right) 'The two horizontal bars are not right aligned.'
     Assert ($bar.Controls.Find('Color', $true)[0].Visible) 'The named color control is missing.'
     $display = $root.FormDisplay

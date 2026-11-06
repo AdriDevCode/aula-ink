@@ -253,6 +253,11 @@ namespace gInk
         public void DrawSnapping(Rectangle rect)
 		{
 			gCanvus.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
+			if (!Root.LegacyToolbar)
+			{
+				DrawClassroomSnapping(rect);
+				return;
+			}
 			if (rect.Width > 0 && rect.Height > 0)
 			{
 				gCanvus.FillRectangle(SemiTransparentBrush, new Rectangle(0, 0, rect.Left, this.Height));
@@ -270,6 +275,63 @@ namespace gInk
 			}
 			//gCanvus.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
 		}
+
+        /// <summary>Aula Ink capture: dimmed screen, the chosen region clear with an accent frame,
+        /// corner marks and its size in pixels, plus a short hint before dragging.</summary>
+        private void DrawClassroomSnapping(Rectangle rect)
+        {
+            var g = gCanvus;
+            float s = DeviceDpi / 96f;
+            using (var dim = new SolidBrush(Color.FromArgb(150, 8, 12, 18)))
+            {
+                if (rect.Width > 0 && rect.Height > 0)
+                {
+                    g.FillRectangle(dim, new Rectangle(0, 0, rect.Left, Height));
+                    g.FillRectangle(dim, new Rectangle(rect.Right, 0, Width - rect.Right, Height));
+                    g.FillRectangle(dim, new Rectangle(rect.Left, 0, rect.Width, rect.Top));
+                    g.FillRectangle(dim, new Rectangle(rect.Left, rect.Bottom, rect.Width, Height - rect.Bottom));
+                }
+                else
+                    g.FillRectangle(dim, new Rectangle(0, 0, Width, Height));
+            }
+            var previous = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var font = new Font("Segoe UI Semibold", 13 * s, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var label = new SolidBrush(Color.White))
+            using (var chip = new SolidBrush(Color.FromArgb(225, 26, 37, 52)))
+            {
+                if (rect.Width > 0 && rect.Height > 0)
+                {
+                    using (var line = new Pen(Color.FromArgb(235, ClassroomButton.Accent), Math.Max(1.5f, 1.5f * s)))
+                        g.DrawRectangle(line, rect);
+                    float arm = Math.Min(18 * s, Math.Min(rect.Width, rect.Height) / 2f);
+                    using (var corner = new Pen(Color.White, 3.5f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    {
+                        g.DrawLines(corner, new[] { new PointF(rect.Left, rect.Top + arm), new PointF(rect.Left, rect.Top), new PointF(rect.Left + arm, rect.Top) });
+                        g.DrawLines(corner, new[] { new PointF(rect.Right - arm, rect.Top), new PointF(rect.Right, rect.Top), new PointF(rect.Right, rect.Top + arm) });
+                        g.DrawLines(corner, new[] { new PointF(rect.Left, rect.Bottom - arm), new PointF(rect.Left, rect.Bottom), new PointF(rect.Left + arm, rect.Bottom) });
+                        g.DrawLines(corner, new[] { new PointF(rect.Right - arm, rect.Bottom), new PointF(rect.Right, rect.Bottom), new PointF(rect.Right, rect.Bottom - arm) });
+                    }
+                    string size = rect.Width + " × " + rect.Height;
+                    SizeF measured = g.MeasureString(size, font);
+                    var box = new RectangleF(rect.Left, rect.Bottom + 8 * s, measured.Width + 14 * s, measured.Height + 6 * s);
+                    if (box.Bottom > Height) box.Y = rect.Top - box.Height - 8 * s;
+                    using (var path = ClassroomButton.Rounded(box, 8 * s))
+                        g.FillPath(chip, path);
+                    g.DrawString(size, font, label, box.X + 7 * s, box.Y + 3 * s);
+                }
+                else
+                {
+                    const string hint = "Arrastra para elegir la región que quieres capturar  ·  Esc cancela";
+                    SizeF measured = g.MeasureString(hint, font);
+                    var box = new RectangleF((Width - measured.Width) / 2f - 14 * s, Height * .12f, measured.Width + 28 * s, measured.Height + 16 * s);
+                    using (var path = ClassroomButton.Rounded(box, box.Height / 2))
+                        g.FillPath(chip, path);
+                    g.DrawString(hint, font, label, box.X + 14 * s, box.Y + 8 * s);
+                }
+            }
+            g.SmoothingMode = previous;
+        }
 
         public void DrawButtons(bool redrawbuttons = true, bool exiting = false)
         {

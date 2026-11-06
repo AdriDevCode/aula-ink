@@ -135,6 +135,8 @@ try {
 
     # ---- Foco: draw an area, move it, resize it, draw inside, Esc removes it (board stays open).
     Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class AulaKeys { [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e); }'
+    function Chord([byte]$vk) { [AulaKeys]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero); [AulaKeys]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [AulaKeys]::keybd_event($vk, 0, 0, [UIntPtr]::Zero); Pump 60; [AulaKeys]::keybd_event($vk, 0, 2, [UIntPtr]::Zero); [AulaKeys]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero); [AulaKeys]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero); Pump 400 }
+    function Tap([byte]$vk, [bool]$shift = $false) { if ($shift) { [AulaKeys]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero) }; [AulaKeys]::keybd_event($vk, 0, 0, [UIntPtr]::Zero); Pump 60; [AulaKeys]::keybd_event($vk, 0, 2, [UIntPtr]::Zero); if ($shift) { [AulaKeys]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero) }; Pump 250 }
     function Esc() { [AulaKeys]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); Pump 60; [AulaKeys]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero); Pump 400 }
     function Field($name) { return $canvas.GetType().GetField($name, $flags).GetValue($canvas) }
     function Screen($x, $y) { $b = New-Object Drawing.Bitmap 1, 1; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($origin.X + $x, $origin.Y + $y, 0, 0, [Drawing.Size]::new(1, 1)); $g.Dispose(); $c = $b.GetPixel(0, 0); $b.Dispose(); return [int](($c.R + $c.G + $c.B) / 3) }
@@ -157,7 +159,11 @@ try {
     Drag @([Drawing.Point]::new(800, 500), [Drawing.Point]::new(1000, 550))
     Assert ((Count) -eq 1 -and (Field 'FocusKind').ToString() -eq 'Rectangle') 'Could not draw with the Foco on.'
     Esc
-    Assert ((Field 'FocusKind').ToString() -eq 'None' -and $canvas.Visible) 'Esc did not remove the Foco (or closed the board).'
+    Assert ($root.PointerMode -and $canvas.Visible -and (Field 'FocusKind').ToString() -eq 'Rectangle') 'Esc did not go back to Cursor keeping the Foco (or closed the board).'
+    Chord 0x46   # Ctrl + Alt + F (global): removes the Foco from Cursor
+    Assert ((Field 'FocusKind').ToString() -eq 'None') 'Ctrl + Alt + F did not remove the Foco.'
+    Chord 0x4C   # Ctrl + Alt + L (global): back to Lápiz
+    Assert (!$root.PointerMode -and $root.ToolSelected -eq 0) 'Ctrl + Alt + L did not go back to the pen.'
 
     # ---- Advanced tools.
     $canvas.IC.Ink.DeleteStrokes()
@@ -193,7 +199,53 @@ try {
     Esc
     Assert (!$canvas.ZoomCaptured -and (Count) -eq 3 -and $canvas.Visible) 'Esc did not leave the zoom with the strokes back.'
 
-    'PASS (real mouse): first press after Lápiz, a color, Borrador, Formas > Rectángulo, Resaltar and Deshacer; menus close and their buttons toggle them; the bar never takes the focus; Foco draw/move/resize/draw/Esc; lasso then move, move/copy one stroke, pan page, magnifier, zoom area with Esc'
+    # ---- Keyboard shortcuts while a tool is active, and Esc back to Cursor.
+    Chord 0x4C; Pump 200
+    Tap 0x42; Assert ($root.EraserMode) 'B did not select the eraser.'
+    Tap 0x4C; Assert (!$root.EraserMode -and $root.ToolSelected -eq 0) 'L did not select the pen.'
+    Tap 0x52 $true; Assert ($root.ToolSelected -eq 2) 'Shift + R did not select the rectangle.'
+    Tap 0x32; Assert ($canvas.IC.DefaultDrawingAttributes.Color.ToArgb() -eq [Drawing.Color]::FromArgb(30, 144, 255).ToArgb() -and $root.ToolSelected -eq 2) 'Key 2 did not pick the second color.'
+    Tap 0x52; Assert ($root.ToolSelected -eq 0 -and $canvas.IC.DefaultDrawingAttributes.Transparency -gt 100) 'R did not select the highlighter.'
+    Esc; Assert ($root.PointerMode) 'Esc did not go back to Cursor.'
+
+    # ---- Text: system caret cursor, modern editor, Enter inserts.
+    Chord 0x4C; Pump 200
+    Tap 0x54
+    Assert ($root.ToolSelected -eq 8) 'T did not select Texto.'
+    Assert ($canvas.IC.Cursor.Handle -eq [Windows.Forms.Cursors]::IBeam.Handle) 'Texto does not use the text cursor.'
+    $canvas.IC.Ink.DeleteStrokes()
+    $typing = New-Object Windows.Forms.Timer; $typing.Interval = 700
+    $script:editorSeen = $false
+    $typing.add_Tick({
+        $typing.Stop()
+        $script:editorSeen = [bool]([Windows.Forms.Application]::OpenForms | Where-Object { $_.GetType().Name -eq 'ClassroomTextEditor' })
+        foreach ($k in 0x48, 0x4F, 0x4C, 0x41) { [AulaKeys]::keybd_event($k, 0, 0, [UIntPtr]::Zero); [AulaKeys]::keybd_event($k, 0, 2, [UIntPtr]::Zero); [Threading.Thread]::Sleep(30); [Windows.Forms.Application]::DoEvents() }
+        [Threading.Thread]::Sleep(150); [Windows.Forms.Application]::DoEvents()
+        [AulaKeys]::keybd_event(0x0D, 0, 0, [UIntPtr]::Zero); [AulaKeys]::keybd_event(0x0D, 0, 2, [UIntPtr]::Zero)
+    })
+    $typing.Start()
+    [AulaMouse]::Move($origin.X + 600, $origin.Y + 500); Pump 50; [AulaMouse]::Button($true); Pump 20; [AulaMouse]::Button($false); Pump 1800
+    Assert $script:editorSeen 'The text editor did not open.'
+    Assert ((Count) -eq 1) "The text was not inserted ($(Count) strokes)."
+    $txt = (Last).ExtendedProperties[[gInk.Root]::TEXT_GUID].Data
+    Assert ($txt -eq 'hola') "The text is '$txt' instead of 'hola'."
+    Assert ((Last).ExtendedProperties[[gInk.Root]::TEXTFONT_GUID].Data -eq 'Segoe UI Semibold') 'The new text does not use the modern font.'
+    Esc
+    # ---- Mover on the main row: drag a stroke right after the click; a second click opens its options; V selects it too.
+    Chord 0x4C; Pump 200
+    $canvas.IC.Ink.DeleteStrokes()
+    Drag @([Drawing.Point]::new(300, 300), [Drawing.Point]::new(600, 300))
+    Click 'Mover'
+    $y0 = $canvas.IC.Ink.Strokes[0].GetBoundingBox().Y
+    Drag @([Drawing.Point]::new(450, 300), [Drawing.Point]::new(450, 450))
+    Assert ($canvas.IC.Ink.Strokes[0].GetBoundingBox().Y -gt $y0) 'The first drag after Mover did not move the stroke.'
+    Click 'Mover'; Pump 300
+    Assert ((MenuOpen) -and (MenuOwner).Name -eq 'Mover') 'A second click on Mover did not open its options.'
+    Click 'Mover'; Pump 400
+    Click 'Lápiz'; Pump 200
+    Tap 0x56; Assert ($root.ToolSelected -eq 10) 'V did not select Mover.'
+    Esc
+    'PASS (real mouse): first press after Lápiz, a color, Borrador, Formas > Rectángulo, Resaltar and Deshacer; menus close and their buttons toggle them; the bar never takes the focus; Foco draw/move/resize/draw/Esc; lasso then move, move/copy one stroke, pan page, magnifier, zoom area with Esc; Esc to Cursor keeping the Foco; Ctrl+Alt+F/L; B, L, Shift+R, 2, R, Esc; Texto with caret cursor and modern editor; Mover button, its menu and V'
 } finally {
     [AulaMouse]::SetCursorPos($saved.X, $saved.Y) | Out-Null
     if ($root.FormCollection -and $root.FormCollection.Visible) { $root.StopInk() }

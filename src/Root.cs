@@ -107,6 +107,11 @@ namespace gInk
                 //Keys key = (Keys)(((int)m.LParam >> 16) & 0xFFFF);                  // The key of the hotkey that was pressed.
                 //int modifier = (int)m.LParam & 0xFFFF;       // The modifier of the hotkey that was pressed.
                 int id = (m.Msg == 0x0312)?m.WParam.ToInt32():0;                                        // The id of the hotkey that was pressed.
+                if (id >= ClassroomShortcuts.GlobalCursor && id <= ClassroomShortcuts.GlobalFocus)
+                {
+                    Root.ClassroomGlobalShortcut(id);
+                    return true;
+                }
                 if(id ==1)      // Hotkey_CreateIndex;
                 {
                     Root?.FormCollection?.AddM3UEntry(null);
@@ -182,6 +187,7 @@ namespace gInk
             resumeClassroomState = true;
             StopInk(keepCanvas: true);
             OnOptions(this, EventArgs.Empty);
+            ClassroomTheme.Apply(FormOptions, false);
         }
 
         internal void ExitClassroom()
@@ -380,6 +386,11 @@ namespace gInk
         internal bool EraserWholeStroke = false;
         /// <summary>Aula Ink opens in Cursor mode (clicks pass to the slides) instead of Lápiz.</summary>
         internal bool StartInPointer = true;
+        /// <summary>Last choices of the Aula Ink text editor, reused for the next text (0 = config size).</summary>
+        internal double ClassroomTextSize;
+        internal System.Drawing.FontStyle ClassroomTextStyle = System.Drawing.FontStyle.Regular;
+        internal int ClassroomTextBackground;
+        internal bool ClassroomTextFrame;
         private bool resumeClassroomState;
         /// <summary>Smoothing of mouse and touch freehand ink: 0 off, 1 light, 2 normal, 3 strong.</summary>
         internal int MouseSmoothing = 2;
@@ -2864,12 +2875,48 @@ namespace gInk
                 //if (modifier != 0)
                     RegisterHotKey(IntPtr.Zero, 1, modifier, Hotkey_CreateIndex.Key);
             }
+            // Aula Ink global shortcuts (work while PowerPoint has the keyboard).
+            foreach (var shortcut in ClassroomShortcuts.Globals)
+            {
+                try { UnregisterHotKey(IntPtr.Zero, shortcut.Id); } catch { }
+                RegisterHotKey(IntPtr.Zero, shortcut.Id, 0x2 | 0x1 | 0x4000, (int)shortcut.Key); // Ctrl + Alt, no repeat
+            }
+        }
+
+        /// <summary>Ctrl + Alt + C / L / F from any program.</summary>
+        internal void ClassroomGlobalShortcut(int id)
+        {
+            if (LegacyToolbar)
+                return;
+            if (FormCollection == null || !FormCollection.Visible)
+                StartInk(); // opens in Cursor
+            if (FormCollection.IC.CollectingInk)
+                return;
+            switch (id)
+            {
+                case ClassroomShortcuts.GlobalCursor:
+                    if (PointerMode)
+                        FormCollection.ToggleClassroomPointer();
+                    else
+                        FormCollection.ClassroomEscape();
+                    break;
+                case ClassroomShortcuts.GlobalPen:
+                    FormCollection.RestoreClassroomPen(false);
+                    break;
+                case ClassroomShortcuts.GlobalFocus:
+                    ClassroomBar?.RunShortcut("focus");
+                    break;
+            }
+            ClassroomBar?.RefreshState();
+            ClassroomBar?.HandInputToBoardPublic();
         }
 
         public void UnsetHotkey()
 		{
             try {  UnregisterHotKey(IntPtr.Zero, 0); } catch { }
             try { UnregisterHotKey(IntPtr.Zero, 1); } catch { }
+            foreach (var shortcut in ClassroomShortcuts.Globals)
+                try { UnregisterHotKey(IntPtr.Zero, shortcut.Id); } catch { }
         }
 
         public void ChangeLanguage(string filename)

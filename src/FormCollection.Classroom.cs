@@ -140,6 +140,12 @@ namespace gInk
                 return;
             if (Root.CurrentPen < 0 || ClassroomHighlighter)
                 RestoreClassroomPen(false);
+            if (tool == Tools.Edit)
+            {
+                // ppInk would open its old pen dialog on a selection; Aula Ink edits by clicking a stroke.
+                StrokesSelection.Clear();
+                InprogressSelection = null;
+            }
             // ppInk cycles some tools on a second click (text alignment, arrow heads, line → polyline).
             // In Aula Ink choosing the active tool again simply keeps it.
             int current = Root.ToolSelected;
@@ -147,6 +153,7 @@ namespace gInk
                 (current == tool || (IsTextTool(tool) && IsTextTool(current)) || (IsArrowTool(tool) && IsArrowTool(current))))
                 return;
             SelectTool(tool, fill);
+            RefreshClassroomCursor();
         }
 
         /// <summary>Pen tip for freehand, round eraser, or the precise cross for shapes and text.</summary>
@@ -158,12 +165,17 @@ namespace gInk
                 SetPenTipCursor();
             else
             {
+                // System pointers (user's scheme, right size at any DPI): a text caret for Texto,
+                // the precision cross for shapes, numbering and editing.
                 System.Windows.Forms.Cursor previous = IC.Cursor;
-                IC.Cursor = cursorred ?? System.Windows.Forms.Cursors.Cross;
+                IC.Cursor = IsTextTool(Root.ToolSelected) ? TextCursor : CrossCursor;
                 if (Equals(previous?.Tag, 2) && previous != IC.Cursor)
                     previous.Dispose();
             }
         }
+
+        private static readonly System.Windows.Forms.Cursor TextCursor = new System.Windows.Forms.Cursor(System.Windows.Forms.Cursors.IBeam.Handle);
+        private static readonly System.Windows.Forms.Cursor CrossCursor = new System.Windows.Forms.Cursor(System.Windows.Forms.Cursors.Cross.Handle);
 
         internal void ToggleClassroomPointer()
         {
@@ -350,6 +362,99 @@ namespace gInk
             }
         }
 
+        // ----- Esc -----
+
+        /// <summary>
+        /// Esc: first closes what is floating (magnifier, zoomed area, Foco adjusting), otherwise
+        /// leaves the current tool and goes back to Cursor. It never closes the board.
+        /// </summary>
+        internal void ClassroomEscape()
+        {
+            if (IC.CollectingInk)
+                return;
+            if (ZoomActive)
+            {
+                ClassroomStopZoom();
+                return;
+            }
+            if (FocusAdjusting)
+            {
+                LeaveFocusAdjusting();
+                RefreshClassroomCursor();
+                return;
+            }
+            if (Root.PointerMode)
+                return;
+            StrokesSelection.Clear();
+            InprogressSelection = null;
+            lassoThenMove = false;
+            ToggleClassroomPointer();
+            Root.ClassroomBar?.RefreshState();
+            Root.ClassroomBar?.Toast("Cursor", "Los clics pasan a la presentación. L o Ctrl + Alt + L vuelve a dibujar.");
+        }
+
+        /// <summary>Strokes currently selected with the lasso (also the one being drawn).</summary>
+        internal Stroke[] ClassroomSelection()
+        {
+            var list = new System.Collections.Generic.List<Stroke>();
+            foreach (Stroke s in StrokesSelection)
+                if (!s.Deleted) list.Add(s);
+            if (InprogressSelection != null)
+                foreach (Stroke s in InprogressSelection)
+                    if (!s.Deleted && !list.Contains(s)) list.Add(s);
+            return list.ToArray();
+        }
+
+        internal void DeleteClassroomSelection()
+        {
+            var selected = ClassroomSelection();
+            if (selected.Length == 0)
+                return;
+            foreach (var s in selected)
+                DeleteErasedStroke(s);
+            StrokesSelection.Clear();
+            InprogressSelection = null;
+            CommitClassroomEdit();
+        }
+
+        internal void DeleteStrokeFromBar(Stroke stroke)
+        {
+            if (stroke != null && !stroke.Deleted)
+                DeleteErasedStroke(stroke);
+        }
+
+        /// <summary>A change made outside a stroke gesture (editor, delete): one undo step and a redraw.</summary>
+        internal void CommitClassroomEdit()
+        {
+            SaveUndoStrokes();
+            Root.UponAllDrawingUpdate = true;
+        }
+
+        // ----- Text -----
+
+        /// <summary>Opens the Aula Ink text editor on a text stroke (new or existing).</summary>
+        internal DialogResult EditClassroomText(Stroke stroke, bool isNew)
+        {
+            Point anchor = stroke.GetPoint(0);
+            IC.Renderer.InkSpaceToPixel(Root.FormDisplay.gOneStrokeCanvus, ref anchor);
+            anchor = Root.FormDisplay.PointToScreen(anchor);
+            AllowInteractions(true);
+            DialogResult result;
+            try
+            {
+                using (var editor = new ClassroomTextEditor(Root, stroke, isNew, anchor))
+                    result = editor.ShowDialog();
+            }
+            finally
+            {
+                TextEdited = true; // Esc used in the editor is not a board shortcut
+                AllowInteractions(false);
+                RefreshClassroomCursor();
+                Root.UponAllDrawingUpdate = true;
+            }
+            return result;
+        }
+
         // ----- Advanced tools -----
 
         private bool lassoThenMove;
@@ -504,6 +609,8 @@ namespace gInk
             }
             var keep = IC.DefaultDrawingAttributes.Clone();
             MouseTimeDown = DateTime.MinValue;
+            ClassroomTheme.Apply(ClipartsDlg, true);
+            ClipartsDlg.Text = "Imágenes y sellos";
             btTool_Click(btClipArt, EventArgs.Empty);
             IC.DefaultDrawingAttributes = keep; // the stamp tool must not reset the classroom ink
             TextEdited = true;

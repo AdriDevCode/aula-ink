@@ -1,44 +1,62 @@
-Aula Ink 0.1.10 · Pizarra portable para Windows x64
+Aula Ink 0.2.0 · Pizarra portable para Windows x64
 © 2026 AdriDev · Cambios de Aula Ink
 
 Abre AulaInk.exe desde la carpeta extraída. Mantén junto al ejecutable los
 archivos y la carpeta lang. La barra se abre en modo Escritorio con Cursor
 activo: tus clics siguen llegando a PowerPoint hasta que eliges Lápiz o un color.
 
-• Escritorio dibuja sobre las ventanas abiertas. Cursor deja pasar los clics
-  a la aplicación de debajo. Lápiz recupera la escritura.
-• Oscura y Blanca conservan la página y adaptan los colores de la paleta.
-• Escritorio empieza con tinta negra. Toca un círculo para cambiar de color
-  o abre Color para escoger un tono personalizado. El control en px ajusta el grosor.
-• Con ratón o con el dedo, el trazo a mano se suaviza sin redondear las esquinas.
-  El nivel (Sin suavizar, Suave, Normal, Fuerte) está en el control en px.
-  Las formas y el lápiz digital no se suavizan.
+LO MÁS IMPORTANTE
+• Esc deja la herramienta que estés usando y vuelve al Cursor. Nunca cierra
+  la pizarra ni borra nada.
+• Desde PowerPoint o cualquier programa:
+    Ctrl + Alt + L   Lápiz (vuelve a dibujar)
+    Ctrl + Alt + C   Cursor ⇄ seguir dibujando
+    Ctrl + Alt + F   poner o quitar el Foco
+    Ctrl + Alt + G   mostrar u ocultar la barra
+• F1 (o Ayuda > Atajos de teclado) muestra todos los atajos. Cada botón y cada
+  menú indica también su atajo.
+
+ATAJOS MIENTRAS USAS UNA HERRAMIENTA
+  L Lápiz · R Resaltar · B Borrador · T Texto · V Mover
+  Mayús + L Línea · Mayús + A Flecha · Mayús + R Rectángulo · Mayús + C Círculo
+  Mayús + P Polilínea · Mayús + N Numerar
+  1 a 5 colores · C otro color · + y − grosor
+  E Escritorio · O Oscura · W Blanca
+  Ctrl + Z deshacer · Ctrl + Y rehacer · Supr borra lo seleccionado
+  Ctrl + Supr borra toda la página · Ctrl + → / ← páginas
+  Ctrl + S guardar · Ctrl + O abrir · K capturar una región
+  F Foco · Mayús + F Foco circular · M Lupa · Z Ampliar una zona
+  S Seleccionar y mover · Mayús + M Mover un trazo · Mayús + D Copiar un trazo
+  H Desplazar la página · Mayús + E Cambiar color o grosor de un trazo
+  I Imágenes y sellos · Ctrl + , Configuración
+
+HERRAMIENTAS
+• Escritorio dibuja sobre las ventanas abiertas. Oscura y Blanca conservan la
+  página y adaptan los colores de la paleta.
+• Color abre una paleta de colores, los recientes y «Más colores…».
+  El control en px ajusta el grosor y el suavizado del ratón.
 • Borrador muestra un círculo: arrastra sobre la tinta y borra solo lo que toca.
-  Toca otra vez Borrador (o clic derecho) para el tamaño, para borrar objetos
-  completos o para borrar toda la página.
-• La papelera borra toda la página. Deshacer la recupera; Rehacer está al lado.
-• Texto: haz clic, escribe y pulsa Enter. Mayús + Enter añade una línea.
-• Formas contiene línea, flecha, rectángulo, elipse y más.
-• Más > Foco muestra solo una zona (rectángulo o círculo) y tapa lo demás.
-  Dibuja el área con el ratón; arrástrala para moverla y desde los bordes cambia
-  su tamaño. Sigue visible con Lápiz y con Cursor. Esc o Más > Foco > Quitar foco.
-• Más > Herramientas avanzadas: seleccionar y mover (lazo), mover o copiar un trazo,
-  desplazar la página, cambiar color o grosor de un trazo, lupa (Ctrl + rueda cambia
-  el aumento), ampliar una zona
-  (Esc vuelve) e imágenes y sellos.
-• Más contiene páginas, capturas, archivos y herramientas avanzadas.
-  Para capturar, arrastra una región y pulsa Esc si quieres cancelar.
+  Tócalo otra vez para el tamaño, borrar objetos completos o toda la página.
+• Mover (flechas en cruz, junto a Texto): arrastra un trazo, texto o forma para
+  cambiarlo de lugar. Tócalo otra vez para mover varios (lazo), copiar o
+  desplazar toda la página.
+• La papelera borra toda la página. Deshacer la recupera.
+• Texto: haz clic y escribe. En el editor eliges tamaño (A− / A+), negrita (N),
+  cursiva (K), color, fondo y recuadro, y ves el resultado en la pizarra.
+  Enter inserta, Mayús + Enter añade una línea, Esc cancela. Con
+  «Cambiar color o grosor de un trazo» haces clic en un texto para editarlo.
+• Más > Foco muestra solo una zona y tapa lo demás. Arrástrala para moverla y
+  desde los bordes cambia su tamaño. Sigue visible con Lápiz y con Cursor.
+• Más > Herramientas avanzadas: seleccionar y mover, mover o copiar un trazo,
+  desplazar la página, cambiar color o grosor de un trazo (paleta junto al trazo),
+  lupa (Ctrl + rueda cambia el aumento), ampliar una zona e imágenes y sellos.
+• Capturar una región: arrastra la zona; ves su tamaño. Esc cancela.
 • La barra arranca abajo a la derecha. Arrastra el asa de puntos para moverla.
-• Usa el icono de orientación junto al − para alternar horizontal y vertical.
-• El botón − pliega la barra. Pulsa Aula Ink para recuperar las herramientas.
-• Ctrl + Alt + G oculta la barra. Pulsa el mismo atajo para mostrarla otra vez.
-  Para ocultar también la pizarra, usa Más > Volver al escritorio y ocultar pizarra.
-• La barra original de ppInk sigue disponible en Más > Herramientas avanzadas.
-  Vuelve a la barra de Aula Ink desde el menú de su icono de la bandeja.
+  El botón − la pliega. La barra original de ppInk sigue en Más > Herramientas
+  avanzadas; vuelve a Aula Ink desde el menú del icono de la bandeja.
 
 Los archivos de trazos mantienen el formato de ppInk.
 Si tu lápiz digital entrega presión a Windows Ink, el motor utiliza sus datos.
-La presión física depende de la tableta y de su controlador.
 
 Aula Ink es un fork de ppInk, de pubpub-zz, basado en gInk de Weizhi Nai.
 Consulta license.txt para la licencia MIT del proyecto original.
