@@ -32,7 +32,6 @@ namespace gInk
             this.scale = scale;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
-            TopMost = true;
             StartPosition = FormStartPosition.Manual;
             DoubleBuffered = true;
             BackColor = Color.FromArgb(26, 37, 52);
@@ -51,7 +50,7 @@ namespace gInk
             get
             {
                 CreateParams cp = base.CreateParams;
-                cp.ExStyle |= 0x80 | 0x08000000; // WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+                cp.ExStyle |= 0x80 | 0x08000000 | 0x8; // WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST
                 return cp;
             }
         }
@@ -125,10 +124,34 @@ namespace gInk
                 phase = 2;
             }
             if (!Visible)
-                Show(bar);
+            {
+                // Form.Show() activated the notice the first time, even with ShowWithoutActivation:
+                // the board lost the input and the next press was ignored. Show it natively instead.
+                if (Owner != bar)
+                    Owner = bar;
+                IntPtr handle = Handle;
+                ShowWindow(handle, 4); // SW_SHOWNOACTIVATE
+                SetWindowPos(handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040); // TOPMOST, NOSIZE|NOMOVE|NOACTIVATE|SHOWWINDOW
+            }
             Invalidate();
             clock.Start();
         }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x0021) // WM_MOUSEACTIVATE: clicking the notice (Deshacer) must not take the focus either
+            {
+                m.Result = (IntPtr)3; // MA_NOACTIVATE
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr handle, int command);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);
 
         internal void Dismiss()
         {

@@ -761,6 +761,8 @@ namespace gInk
 
             // Aula Ink opens in Cursor: the class keeps using PowerPoint or the browser until the
             // teacher picks Lápiz, a color or a tool. It also leaves the keyboard focus where it was.
+            if (!resume && FormCollection.FocusKind != FocusShape.None)
+                FormCollection.RemoveClassroomFocus(); // a new session starts without a Foco
             if (!LegacyToolbar && StartInPointer && !PointerMode && !resume)
                 FormCollection.ToggleClassroomPointer();
             if (!PointerMode)

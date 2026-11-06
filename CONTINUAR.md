@@ -4,7 +4,7 @@ Aula Ink es una pizarra portable de **AdriDev** para clases. En Escritorio anota
 
 ## Punto de partida
 
-- **Entrega local 0.1.8 del 5 de noviembre de 2026.** Ejecutable en `release/AulaInk-0.1.8-x64/AulaInk.exe` y ZIP en `release/AulaInk-0.1.8-x64.zip`. El acceso directo «Aula Ink» del escritorio del autor apunta a ese ejecutable. Si faltan en otro equipo, genera ambos con el script de compilación.
+- **Entrega local 0.1.9 del 5 de noviembre de 2026.** Ejecutable en `release/AulaInk-0.1.9-x64/AulaInk.exe` y ZIP en `release/AulaInk-0.1.9-x64.zip`. El acceso directo «Aula Ink» del escritorio del autor apunta a ese ejecutable. Si faltan en otro equipo, genera ambos con el script de compilación.
 - **Rama `aula-ink`.** Las entregas 0.1.4 (borrador nuevo, Borrar todo, barra animada y arreglos de herramientas) y 0.1.5 (arranque en Cursor, color sin retraso, suavizado del ratón) van sobre los cambios de `30fdd73` y `7f6bbee`. `origin` corresponde a ppInk. Aula Ink conserva la [licencia MIT](license.txt) y los créditos de ppInk y gInk. Los cambios propios llevan el crédito de AdriDev.
 - **Uso en clase.** La [guía portable](ABRIR-AULA-INK.txt) se incluye en el ZIP. El [README](readme.md) es el índice público del repositorio.
 - **Entradas para agentes.** Codex y OpenCode tienen [AGENTS.md](AGENTS.md). Claude Code accede a las mismas instrucciones mediante [CLAUDE.md](CLAUDE.md). Desde otro agente, abre la raíz de Aula Ink y lee esta guía. [Reglas de OpenCode](https://opencode.ai/docs/rules/) · [Importaciones en Claude Code](https://code.claude.com/docs/en/memory#share-one-file-with-other-coding-tools)
@@ -17,7 +17,7 @@ Ejecuta desde la raíz de Aula Ink en PowerShell. Si ya usas una copia de esta v
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build-AulaInk.ps1
-$exe = (Resolve-Path -LiteralPath '.\release\AulaInk-0.1.8-x64\AulaInk.exe').Path
+$exe = (Resolve-Path -LiteralPath '.\release\AulaInk-0.1.9-x64\AulaInk.exe').Path
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Smoke-AulaInk.ps1 -Executable $exe
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Classroom-AulaInk.ps1 -Executable $exe
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Measure-AulaInk.ps1 -Executable $exe -RequireNative
@@ -58,6 +58,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\Input-AulaI
 
 ## Evidencia de la entrega y pruebas pendientes
 
+- **0.1.9.** Foco y herramientas avanzadas:
+  - **Foco** ([FormCollection.Focus.cs](src/FormCollection.Focus.cs), Más > Foco). Se dibuja un rectángulo o un círculo y todo lo demás se tapa. Se mueve arrastrando por dentro y se redimensiona desde bordes y esquinas (asas de 12 px).
+    - Sigue visible al dibujar y en Cursor, que deja pasar los clics a PowerPoint. Esc lo quita antes que cerrar la pizarra.
+    - Lo pinta `FormDisplay` sobre la tinta: en cada cuadro completo (`UpdateFormDisplay`) y dentro del rectángulo sucio de las vistas en vivo.
+    - Mientras se ajusta, el overlay recoge un trazo oculto (`ISDELETION`), como el borrador. El inicio y el final salen de los paquetes del propio trazo (`StrokePixel`), así un arrastre rápido no pierde el primer tramo. El borrador usa ahora el mismo recorrido exacto (`EraseStrokePath`).
+  - **Herramientas avanzadas rehechas.**
+    - El lazo pasa solo a «mover selección» (`FinishClassroomLasso`).
+    - «Mover / Copiar un trazo» limpia una selección vieja y conserva la tinta del aula (`UseClassroomEditTool`).
+    - «Desplazar toda la página» y «Cambiar color o grosor».
+    - Lupa y «Ampliar una zona» van separadas. Esc o «Salir del zoom» devuelve la vista y los trazos.
+    - Imágenes y sellos se abre centrado: antes se colocaba junto a la barra original oculta.
+    - Grabación solo aparece si `Video_Record_Mode` no es `NoVideo`.
+  - **Foco del teclado.** El primer aviso usaba `Form.Show` y activaba su ventana: ahora se muestra con `SW_SHOWNOACTIVATE`. Los botones de la barra no son seleccionables (con `PerformClick` propio para las pruebas). Al cerrarse un menú, y en el refresco de 80 ms, la entrada vuelve a la pizarra.
+  - **Prueba con ratón real.** `Input-AulaInk.ps1` cubre todo lo anterior.
 - **0.1.8.** Los botones con menú (Más, Ayuda, Formas, Grosor y Borrador activo) ahora funcionan como interruptor.
   - **Qué pasaba.** El segundo clic cerraba el menú porque era un clic fuera de él (`AppClicked`), y el `Click` del mismo botón lo volvía a abrir.
   - **Cambio.** `OpenMenu` recuerda durante 500 ms qué botón cerró el menú y no lo reabre. Si el menú del mismo botón sigue visible, lo cierra.

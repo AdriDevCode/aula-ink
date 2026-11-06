@@ -57,6 +57,34 @@ namespace gInk
             eraseLast = pixel;
         }
 
+        /// <summary>Erases along every packet of the collected eraser stroke (exact path of the pen or mouse).</summary>
+        internal void EraseStrokePath(Stroke path)
+        {
+            if (!eraseGesture || Root.FormDisplay?.gOneStrokeCanvus == null)
+                return;
+            try
+            {
+                Point[] points = path.GetPoints();
+                if (points.Length == 0)
+                    return;
+                IC.Renderer.InkSpaceToPixel(Root.FormDisplay.gOneStrokeCanvus, ref points);
+                Point previous = points[0];
+                EraseAlong(previous, previous);
+                foreach (Point point in points)
+                {
+                    if (Math.Abs(point.X - previous.X) + Math.Abs(point.Y - previous.Y) < 3)
+                        continue;
+                    EraseAlong(previous, point);
+                    previous = point;
+                }
+                EraseAlong(previous, points[points.Length - 1]);
+            }
+            catch (Exception error)
+            {
+                Console.WriteLine("Eraser path: " + error.Message);
+            }
+        }
+
         internal void EndEraseGesture()
         {
             if (!eraseGesture)

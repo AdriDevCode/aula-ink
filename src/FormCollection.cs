@@ -1490,6 +1490,16 @@ namespace gInk
 
         private void setClipArtDlgPosition()
         {
+            if (!Root.LegacyToolbar && Root.ClassroomBar != null)
+            {
+                // The original toolbar is hidden (its position is meaningless): open the image
+                // picker centered on the screen of the Aula Ink bar, always fully visible.
+                Rectangle work = Screen.FromControl(Root.ClassroomBar).WorkingArea;
+                ClipartsDlg.StartPosition = FormStartPosition.Manual;
+                ClipartsDlg.Left = work.Left + Math.Max(0, (work.Width - ClipartsDlg.Width) / 2);
+                ClipartsDlg.Top = work.Top + Math.Max(0, (work.Height - ClipartsDlg.Height) / 2);
+                return;
+            }
             if (Root.Docked)
             {
                 ClipartsDlg.Left = Screen.PrimaryScreen.Bounds.Right - ClipartsDlg.Width - 1;
@@ -2541,8 +2551,19 @@ namespace gInk
             if (Root.EraserMode || e.Stroke.ExtendedProperties.Contains(Root.ISDELETION_GUID))
             {
                 Root.FingerInAction = false;
+                // The packets of the collected stroke are the exact path; the events may have
+                // started one move late on a fast drag.
+                Point start = StrokePixel(e.Stroke, false), end = StrokePixel(e.Stroke, true);
+                if (eraseGesture)
+                    EraseStrokePath(e.Stroke); // sweep the exact path once more: nothing is skipped
+                if (focusDrag != 0)
+                {
+                    SetFocusAnchor(start);
+                    ContinueFocusDrag(end);
+                }
                 try { IC.Ink.DeleteStroke(e.Stroke); } catch { }
                 EndEraseGesture();
+                EndFocusDrag();
                 Root.UponAllDrawingUpdate = true;
                 return;
             }
@@ -2685,6 +2706,8 @@ namespace gInk
                         InprogressSelection = IC.Ink.HitTest(pts, Root.LassoPercent, out _);
                         InprogressSelection.Remove(e.Stroke);
                     }
+                    if (lassoThenMove)
+                        BeginInvoke(new Action(FinishClassroomLasso)); // Aula Ink: select, then drag
                     Console.WriteLine("Lasso capt " + InprogressSelection?.Count.ToString() ?? "0");
                 }
                 IC.Ink.DeleteStroke(e.Stroke); // the stroke that was just inserted has to be replaced.
@@ -3036,8 +3059,15 @@ namespace gInk
                 // The collected stroke only carries the eraser path: never draw or keep it.
                 e.Stroke.ExtendedProperties.Add(Root.ISHIDDEN_GUID, true);
                 e.Stroke.ExtendedProperties.Add(Root.ISDELETION_GUID, true);
-                Point down = Root.FormDisplay.PointToClient(System.Windows.Forms.Cursor.Position);
-                BeginEraseGesture(down);
+                BeginEraseGesture(StrokePixel(e.Stroke, false));
+                return;
+            }
+            if (FocusAdjusting)
+            {
+                // Moving or resizing the Foco: the collected stroke is only the mouse path.
+                e.Stroke.ExtendedProperties.Add(Root.ISHIDDEN_GUID, true);
+                e.Stroke.ExtendedProperties.Add(Root.ISDELETION_GUID, true);
+                BeginFocusDrag(StrokePixel(e.Stroke, false));
                 return;
             }
             BeginSmoothingDecision(e);
@@ -3325,6 +3355,14 @@ namespace gInk
                     ContinueEraseGesture(new Point(e.X, e.Y));
                 return;
             }
+            if (FocusAdjusting)
+            {
+                if (focusDrag != 0 && e.Button != MouseButtons.None)
+                    ContinueFocusDrag(new Point(e.X, e.Y));
+                else if (e.Button == MouseButtons.None)
+                    FocusHover(new Point(e.X, e.Y));
+                return;
+            }
             if (e.Button == MouseButtons.None)
             {
                 if (Root.ToolSelected == Tools.txtLeftAligned || Root.ToolSelected == Tools.txtRightAligned)
@@ -3530,6 +3568,11 @@ namespace gInk
                 ContinueEraseGesture(new Point(e.X, e.Y));
                 EndEraseGesture();
             }
+            if (focusDrag != 0)
+            {
+                ContinueFocusDrag(new Point(e.X, e.Y));
+                EndFocusDrag();
+            }
             if (Root.ColorPickerMode)
                 StartStopPickUpColor(2);
             if (Root.Snapping == 2)
@@ -3578,6 +3621,8 @@ namespace gInk
                     }
                 } catch { }
                 Root.UponAllDrawingUpdate = true;
+                if (lassoThenMove)
+                    BeginInvoke(new Action(FinishClassroomLasso));
             }
             else
             {
@@ -3900,6 +3945,7 @@ namespace gInk
         // filled : empty(0),PenColorFilled(1),WhiteFilled(2),BlackFilled(3)
         // filled is applicable to Hand,Rect,Oval
         {
+            LeaveFocusAdjusting(); // any tool: the Foco stays on screen but the mouse draws again
             btHand.BackgroundImage = getImgFromDiskOrRes("tool_hand", ImageExts);
             btLine.BackgroundImage = getImgFromDiskOrRes("tool_line", ImageExts);
             btRect.BackgroundImage = getImgFromDiskOrRes("tool_rect", ImageExts);
@@ -4262,6 +4308,7 @@ namespace gInk
         // -4 = Lasso, -3 = pan, -2 = pointer, -1 = erasor, >=0 = pens
         {
             bool bb = Root.ColorPickerMode;
+            LeaveFocusAdjusting();
 
             btEraser.BackgroundImage = image_eraser;
             btPointer.BackgroundImage = image_pointer;
@@ -5476,6 +5523,10 @@ namespace gInk
                             Root.gpPenWidthVisible = false;
                             Root.UponSubPanelUpdate = true;
                         }
+                        else if (!Root.LegacyToolbar && ZoomActive)
+                            ClassroomStopZoom();     // Esc leaves the magnifier or the zoomed area
+                        else if (FocusKind != FocusShape.None)
+                            RemoveClassroomFocus(); // Esc first removes the Foco, it never closes the board
                         else if (Root.Snapping == 0)
                             RetreatAndExit();
                     }

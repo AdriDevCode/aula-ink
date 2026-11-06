@@ -73,7 +73,7 @@ namespace gInk
         {
             return canvas != null && canvas.Visible && !Root.LegacyToolbar && !Root.DirectX &&
                 !Root.UponAllDrawingUpdate && Root.InkVisible && Root.Snapping == 0 &&
-                !Root.LassoMode && !Root.EraserMode &&
+                !Root.LassoMode && !Root.EraserMode && !canvas.FocusAdjusting &&
                 !canvas.ZoomCapturing && !canvas.SpotLightMode && !canvas.SpotLightTemp && !MemoSpotLight &&
                 canvas.IC != null && canvas.IC.CollectingInk && gOutCanvus != null &&
                 OutcanvusDc != IntPtr.Zero && canvusDc != IntPtr.Zero;
@@ -129,6 +129,7 @@ namespace gInk
                 canvusDc, dirty.X, dirty.Y, 0x00CC0020);
             // Mouse and touch ink is shown already smoothed, exactly as it will stay.
             DrawOneStroke(gOutCanvus, Root.FormCollection.PreviewStroke(stroke), Root.FormCollection.IC.DefaultDrawingAttributes);
+            Root.FormCollection.PaintClassroomFocus(gOutCanvus, new Rectangle(0, 0, Width, Height), dirty);
 
             bool partial = PresentDirtyRegion(dirty);
             if (!partial)
@@ -390,6 +391,7 @@ namespace gInk
             {
                 gOutCanvus.SmoothingMode = previousSmoothing;
             }
+            canvas.PaintClassroomFocus(gOutCanvus, new Rectangle(0, 0, Width, Height), dirty);
             gOutCanvus.Flush();
 
             if (!PresentDirtyRegion(dirty))

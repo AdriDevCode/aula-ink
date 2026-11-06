@@ -133,7 +133,67 @@ try {
     Click 'Ayuda'; Pump 400
     Assert (!(MenuOpen)) 'The Ayuda menu stayed open.'
 
-    'PASS (real mouse): first press after Lápiz, a color, Borrador, Formas > Rectángulo, Resaltar and Deshacer; menus close and their buttons toggle them; the bar never takes the focus'
+    # ---- Foco: draw an area, move it, resize it, draw inside, Esc removes it (board stays open).
+    Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class AulaKeys { [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e); }'
+    function Esc() { [AulaKeys]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); Pump 60; [AulaKeys]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero); Pump 400 }
+    function Field($name) { return $canvas.GetType().GetField($name, $flags).GetValue($canvas) }
+    function Screen($x, $y) { $b = New-Object Drawing.Bitmap 1, 1; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($origin.X + $x, $origin.Y + $y, 0, 0, [Drawing.Size]::new(1, 1)); $g.Dispose(); $c = $b.GetPixel(0, 0); $b.Dispose(); return [int](($c.R + $c.G + $c.B) / 3) }
+    $canvas.SetClassroomSurface([Enum]::Parse($assembly.GetType('gInk.ClassroomSurface'), 'White'))
+    $canvas.IC.Ink.DeleteStrokes()
+    Click 'Lápiz'; Pump 200
+    [void]$canvas.GetType().GetMethod('StartClassroomFocus', $flags).Invoke($canvas, @([Enum]::Parse($assembly.GetType('gInk.FocusShape'), 'Rectangle')))
+    Drag @([Drawing.Point]::new(400, 250), [Drawing.Point]::new(800, 550))
+    $hole = Field 'FocusHole'
+    Assert ([Math]::Abs($hole.X - 400) -le 3 -and [Math]::Abs($hole.Width - 400) -le 4) "The Foco area does not match the drag ($hole)."
+    Pump 200
+    Assert ((Screen 600 400) -gt 200 -and (Screen 150 150) -lt 60) 'The Foco does not cover the rest of the screen.'
+    Drag @([Drawing.Point]::new(600, 400), [Drawing.Point]::new(900, 500))
+    $hole = Field 'FocusHole'
+    Assert ([Math]::Abs($hole.X - 700) -le 3 -and [Math]::Abs($hole.Y - 350) -le 3) "Dragging inside did not move the Foco ($hole)."
+    Drag @([Drawing.Point]::new(1098, 648), [Drawing.Point]::new(1200, 750))
+    $hole = Field 'FocusHole'
+    Assert ([Math]::Abs($hole.Right - 1200) -le 4 -and [Math]::Abs($hole.X - 700) -le 3) "Dragging the corner did not resize the Foco ($hole)."
+    Click 'Lápiz'
+    Drag @([Drawing.Point]::new(800, 500), [Drawing.Point]::new(1000, 550))
+    Assert ((Count) -eq 1 -and (Field 'FocusKind').ToString() -eq 'Rectangle') 'Could not draw with the Foco on.'
+    Esc
+    Assert ((Field 'FocusKind').ToString() -eq 'None' -and $canvas.Visible) 'Esc did not remove the Foco (or closed the board).'
+
+    # ---- Advanced tools.
+    $canvas.IC.Ink.DeleteStrokes()
+    Drag @([Drawing.Point]::new(300, 300), [Drawing.Point]::new(500, 300))
+    Drag @([Drawing.Point]::new(300, 700), [Drawing.Point]::new(500, 700))
+    $top = { param($i) $canvas.IC.Ink.Strokes[$i].GetBoundingBox().Y }
+    [void]$canvas.GetType().GetMethod('ClassroomSelect', $flags).Invoke($canvas, $null)
+    Drag @([Drawing.Point]::new(250, 250), [Drawing.Point]::new(550, 250), [Drawing.Point]::new(550, 350), [Drawing.Point]::new(250, 350), [Drawing.Point]::new(250, 250))
+    Pump 300
+    Assert ($root.ToolSelected -eq 10 -and $canvas.StrokesSelection.Count -eq 1) 'The lasso did not switch to moving the selection.'
+    $y0 = & $top 0; $y1 = & $top 1
+    Drag @([Drawing.Point]::new(400, 300), [Drawing.Point]::new(400, 450))
+    Assert ((& $top 0) -gt $y0 -and (& $top 1) -eq $y1) 'Dragging did not move only the selected stroke.'
+    [void]$canvas.GetType().GetMethod('UseClassroomEditTool', $flags).Invoke($canvas, @(10, $false))
+    $y1 = & $top 1
+    Drag @([Drawing.Point]::new(400, 700), [Drawing.Point]::new(400, 800))
+    Assert ((& $top 1) -gt $y1) '«Mover un trazo» did not move the stroke under the mouse.'
+    [void]$canvas.GetType().GetMethod('UseClassroomEditTool', $flags).Invoke($canvas, @(11, $false))
+    Drag @([Drawing.Point]::new(400, 800), [Drawing.Point]::new(700, 800))
+    Assert ((Count) -eq 3) '«Copiar un trazo» did not leave a copy.'
+    [void]$canvas.GetType().GetMethod('ClassroomPanPage', $flags).Invoke($canvas, $null)
+    $y0 = & $top 0
+    Drag @([Drawing.Point]::new(900, 500), [Drawing.Point]::new(900, 550))
+    Assert ((& $top 0) -gt $y0) '«Desplazar toda la página» did not move the strokes.'
+    [void]$canvas.GetType().GetMethod('ClassroomMagnifier', $flags).Invoke($canvas, $null); Pump 300
+    Assert ($canvas.ZoomForm.Visible) 'The magnifier did not open.'
+    [void]$canvas.GetType().GetMethod('ClassroomMagnifier', $flags).Invoke($canvas, $null); Pump 200
+    Assert (!$canvas.ZoomForm.Visible) 'The magnifier did not close.'
+    [void]$canvas.GetType().GetMethod('ClassroomZoomArea', $flags).Invoke($canvas, $null); Pump 200
+    Drag @([Drawing.Point]::new(300, 250), [Drawing.Point]::new(700, 500))
+    Pump 400
+    Assert ($canvas.ZoomCaptured) 'Ampliar una zona did not zoom.'
+    Esc
+    Assert (!$canvas.ZoomCaptured -and (Count) -eq 3 -and $canvas.Visible) 'Esc did not leave the zoom with the strokes back.'
+
+    'PASS (real mouse): first press after Lápiz, a color, Borrador, Formas > Rectángulo, Resaltar and Deshacer; menus close and their buttons toggle them; the bar never takes the focus; Foco draw/move/resize/draw/Esc; lasso then move, move/copy one stroke, pan page, magnifier, zoom area with Esc'
 } finally {
     [AulaMouse]::SetCursorPos($saved.X, $saved.Y) | Out-Null
     if ($root.FormCollection -and $root.FormCollection.Visible) { $root.StopInk() }

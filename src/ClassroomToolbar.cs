@@ -181,6 +181,9 @@ namespace gInk
                 }
                 if (!Visible) ShowForCanvas();
                 RefreshState();
+                // Safety net: the bar must never keep the input while a drawing tool is active.
+                if (Form.ActiveForm == this && (popup == null || popup.IsDisposed || !popup.Visible))
+                    HandInputToBoard();
             };
             VisibleChanged += (sender, args) =>
             {
@@ -633,6 +636,25 @@ namespace gInk
             });
         }
 
+        private void StartFocus(FocusShape shape)
+        {
+            bool had = Canvas.FocusKind != FocusShape.None;
+            Canvas.StartClassroomFocus(shape);
+            FocusHint(!had);
+        }
+
+        private void FocusHint(bool drawFirst)
+        {
+            if (drawFirst)
+                Toast("Dibuja el área que quieres mostrar", "Arrastra con el ratón. Lo demás se tapa.");
+            else
+                Toast("Mueve o ajusta el foco", "Arrastra dentro para moverlo y desde los bordes para cambiar su tamaño.");
+        }
+
+        /// <summary>Called by the canvas when a new Foco area has been drawn.</summary>
+        internal void FocusReady() =>
+            Toast("Foco listo", "Arrástralo para moverlo. Lápiz o Cursor siguen funcionando. Esc lo quita.");
+
         private void GoToPage(bool next)
         {
             int before = Canvas.PageIndex;
@@ -731,6 +753,18 @@ namespace gInk
         {
             OpenMenu(actions[ActMore], menu =>
             {
+                // Foco: show only one area of the screen.
+                bool focusOn = Canvas.FocusKind != FocusShape.None;
+                var focus = Entry(menu, focusOn ? "Foco · activo" : "Foco: mostrar solo una zona", null, GlyphImage("focus"));
+                Entry(focus.DropDown, "Rectángulo", () => StartFocus(FocusShape.Rectangle), GlyphImage("rect")).Checked = Canvas.FocusKind == FocusShape.Rectangle;
+                Entry(focus.DropDown, "Círculo", () => StartFocus(FocusShape.Ellipse), GlyphImage("ellipse")).Checked = Canvas.FocusKind == FocusShape.Ellipse;
+                if (focusOn)
+                {
+                    focus.DropDown.Items.Add(new ToolStripSeparator());
+                    Entry(focus.DropDown, "Mover o cambiar tamaño", () => { Canvas.AdjustClassroomFocus(); FocusHint(false); }, GlyphImage("move"));
+                    Entry(focus.DropDown, "Quitar foco", () => { Canvas.RemoveClassroomFocus(); Toast("Foco quitado"); }, GlyphImage("exit"));
+                }
+                menu.Items.Add(new ToolStripSeparator());
                 var pages = Entry(menu, "Páginas · estás en la " + (Canvas.PageIndex + 1), null, GlyphImage("page"));
                 Entry(pages.DropDown, "Página anterior", () => GoToPage(false)).Enabled = Canvas.PageIndex > 0;
                 Entry(pages.DropDown, "Página siguiente / nueva", () => GoToPage(true));
@@ -741,14 +775,53 @@ namespace gInk
                 Entry(menu, "Capturar una región", CanvasAction(c => c.ClassroomCapture()), GlyphImage("camera"));
                 Entry(menu, "Guardar trazos…", () => RunModal(() => Canvas.ClassroomFiles(true)), GlyphImage("save"));
                 Entry(menu, "Abrir trazos…", () => RunModal(() => Canvas.ClassroomFiles(false)), GlyphImage("open"));
-                var extras = Entry(menu, "Herramientas avanzadas");
-                Entry(extras.DropDown, "Seleccionar con lazo", () => Canvas.SelectPen(-4));
-                Entry(extras.DropDown, "Desplazar trazos", () => Canvas.SelectPen(-3));
-                Entry(extras.DropDown, "Editar un trazo", () => Canvas.SelectClassroomTool(Tools.Edit));
-                Entry(extras.DropDown, "Imágenes y sellos", () => RunModal(() => Canvas.ClassroomImages()));
-                Entry(extras.DropDown, "Zoom", CanvasAction(c => c.ClassroomZoom()));
-                Entry(extras.DropDown, "Grabación", () => RunModal(() => Canvas.ClassroomVideo()));
-                Entry(extras.DropDown, "Abrir barra original de ppInk", () => root.UseLegacyToolbar(true));
+                var extras = Entry(menu, "Herramientas avanzadas", null, GlyphImage("shapes"));
+                var x = extras.DropDown;
+                Header(x, "Mover y editar trazos");
+                Entry(x, "Seleccionar y mover (lazo)", () =>
+                {
+                    Canvas.ClassroomSelect();
+                    Toast("Rodea los trazos que quieres mover", "Luego arrástralos. También puedes hacer clic en un trazo.");
+                }, GlyphImage("select")).Checked = root.LassoMode;
+                Entry(x, "Mover un trazo", () =>
+                {
+                    Canvas.UseClassroomEditTool(Tools.Move);
+                    Toast("Arrastra un trazo para moverlo", "Lápiz vuelve a escribir.");
+                }, GlyphImage("move")).Checked = root.CurrentPen >= 0 && root.ToolSelected == Tools.Move;
+                Entry(x, "Copiar un trazo", () =>
+                {
+                    Canvas.UseClassroomEditTool(Tools.Copy);
+                    Toast("Arrastra un trazo para dejar una copia", "Lápiz vuelve a escribir.");
+                }, GlyphImage("copy")).Checked = root.CurrentPen >= 0 && root.ToolSelected == Tools.Copy;
+                Entry(x, "Desplazar toda la página", () =>
+                {
+                    Canvas.ClassroomPanPage();
+                    Toast("Arrastra para desplazar todos los trazos", "Lápiz vuelve a escribir.");
+                }, GlyphImage("move")).Checked = root.PanMode;
+                Entry(x, "Cambiar color o grosor de un trazo", () =>
+                {
+                    Canvas.SelectClassroomTool(Tools.Edit);
+                    Toast("Haz clic en el trazo que quieres cambiar", "En un texto, se abre para editarlo.");
+                }, GlyphImage("pen")).Checked = root.CurrentPen >= 0 && root.ToolSelected == Tools.Edit;
+                x.Items.Add(new ToolStripSeparator());
+                Header(x, "Ver mejor");
+                Entry(x, "Lupa que sigue al ratón", () =>
+                {
+                    Canvas.ClassroomMagnifier();
+                    if (Canvas.ZoomForm.Visible) Toast("Lupa activa", "Vuelve a elegirla o pulsa Esc para quitarla.");
+                }, GlyphImage("magnifier")).Checked = Canvas.ZoomForm.Visible;
+                Entry(x, "Ampliar una zona", () =>
+                {
+                    Canvas.ClassroomZoomArea();
+                    Toast("Arrastra un rectángulo para ampliarlo", "Esc o «Salir del zoom» vuelve a la vista normal.");
+                }, GlyphImage("zoomarea")).Checked = Canvas.ZoomCapturing || Canvas.ZoomCaptured;
+                if (Canvas.ZoomActive)
+                    Entry(x, "Salir del zoom", () => Canvas.ClassroomStopZoom(), GlyphImage("exit"));
+                x.Items.Add(new ToolStripSeparator());
+                Entry(x, "Imágenes y sellos…", () => RunModal(() => Canvas.ClassroomImages()), GlyphImage("image"));
+                if (Canvas.VideoAvailable)
+                    Entry(x, "Grabación", () => RunModal(() => Canvas.ClassroomVideo()), GlyphImage("camera"));
+                Entry(x, "Abrir barra original de ppInk", () => root.UseLegacyToolbar(true), GlyphImage("orientation"));
                 menu.Items.Add(new ToolStripSeparator());
                 Entry(menu, "Configuración y atajos…", root.OpenClassroomOptions, GlyphImage("settings"));
                 Entry(menu, "Volver al escritorio y ocultar pizarra", root.StopInk, GlyphImage("screen"));
@@ -766,6 +839,7 @@ namespace gInk
                 AddHelp(menu, "Borrar todo", "La papelera vacía la página; Deshacer la recupera.");
                 AddHelp(menu, "Texto", "Haz clic, escribe y pulsa Enter. Mayús+Enter añade una línea.");
                 AddHelp(menu, "Vuelve a tu presentación", "Cursor deja pasar los clics. Lápiz vuelve a dibujar.");
+                AddHelp(menu, "Foco (en Más)", "Muestra solo un rectángulo o círculo y tapa lo demás. Arrástralo para moverlo; Esc lo quita.");
                 AddHelp(menu, "Deshacer" + Shortcut(root.Hotkey_Undo) + " · Rehacer" + Shortcut(root.Hotkey_Redo), "Recorren los cambios de la página actual.");
                 AddHelp(menu, "Ocultar o mostrar" + Shortcut(root.Hotkey_Global), "Usa el mismo atajo para ocultar y volver a mostrar la barra.");
                 menu.Items.Add(new ToolStripSeparator());
@@ -805,6 +879,9 @@ namespace gInk
                 item.DropDown.BackColor = BackColor;
                 item.DropDown.Font = menuFont;
                 item.DropDown.Renderer = new MenuRenderer();
+                item.DropDown.ImageScalingSize = new Size(Px(18), Px(18));
+                if (item.DropDown is ToolStripDropDownMenu submenu)
+                    submenu.ShowImageMargin = true;
             }
             menu.Items.Add(item);
             return item;
@@ -903,6 +980,9 @@ namespace gInk
             popup.Closed += (sender, args) =>
             {
                 quietUntil = DateTime.Now.AddMilliseconds(350);
+                // Closing a menu re-activates the bar window: hand the input back to the board,
+                // otherwise the next press on it only re-activates it and is lost.
+                BeginInvoke(new Action(HandInputToBoard));
                 if (args.CloseReason == ToolStripDropDownCloseReason.AppClicked && !button.IsDisposed &&
                     button.ClientRectangle.Contains(button.PointToClient(Cursor.Position)))
                 {

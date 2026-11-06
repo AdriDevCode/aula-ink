@@ -42,8 +42,18 @@ namespace gInk
             Cursor = Cursors.Default;
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque, true);
+            // Never take the keyboard focus: focusing a button activates the bar window, and the
+            // next press on the board was then spent re-activating the board.
+            SetStyle(ControlStyles.Selectable, false);
             TabStop = false;
             BackColor = Color.FromArgb(28, 41, 56);
+        }
+
+        /// <summary>Button.PerformClick ignores buttons that cannot be selected; keep it working (tests, accessibility).</summary>
+        public new void PerformClick()
+        {
+            if (Enabled && Visible)
+                OnClick(EventArgs.Empty);
         }
 
         internal bool SelectedState
@@ -371,6 +381,44 @@ namespace gInk
                     case "number":
                         g.DrawEllipse(p, 3, 3, 18, 18);
                         Line(g, p, 10, 9, 12.5f, 7, 12.5f, 17); Line(g, p, 10, 17, 15, 17);
+                        break;
+                    case "focus":
+                        // a lit circle inside a dark frame
+                        using (var dim = new SolidBrush(Color.FromArgb(90, color)))
+                        {
+                            var frame = new System.Drawing.Drawing2D.GraphicsPath(System.Drawing.Drawing2D.FillMode.Alternate);
+                            frame.AddRectangle(new RectangleF(3, 4, 18, 16));
+                            frame.AddEllipse(8, 7, 9, 9);
+                            g.FillPath(dim, frame);
+                            frame.Dispose();
+                        }
+                        g.DrawRectangle(p, 3, 4, 18, 16);
+                        g.DrawEllipse(p, 8, 7, 9, 9);
+                        break;
+                    case "select":
+                        using (var dash = new Pen(color, 1.6f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash })
+                            g.DrawEllipse(dash, 3, 4, 15, 12);
+                        Line(g, p, 13, 13, 21, 21); Line(g, p, 21, 16, 21, 21, 16, 21);
+                        break;
+                    case "move":
+                        Line(g, p, 12, 3, 12, 21); Line(g, p, 3, 12, 21, 12);
+                        Line(g, p, 9, 6, 12, 3, 15, 6); Line(g, p, 9, 18, 12, 21, 15, 18);
+                        Line(g, p, 6, 9, 3, 12, 6, 15); Line(g, p, 18, 9, 21, 12, 18, 15);
+                        break;
+                    case "copy":
+                        g.DrawRectangle(p, 3, 3, 12, 12); g.DrawRectangle(p, 9, 9, 12, 12);
+                        break;
+                    case "magnifier":
+                        g.DrawEllipse(p, 3, 3, 13, 13); Line(g, p, 14.5f, 14.5f, 21, 21);
+                        break;
+                    case "zoomarea":
+                        Line(g, p, 3, 8, 3, 3, 8, 3); Line(g, p, 16, 3, 21, 3, 21, 8);
+                        Line(g, p, 21, 16, 21, 21, 16, 21); Line(g, p, 8, 21, 3, 21, 3, 16);
+                        g.DrawEllipse(p, 7, 7, 8, 8); Line(g, p, 13.5f, 13.5f, 17, 17);
+                        break;
+                    case "image":
+                        g.DrawRectangle(p, 3, 5, 18, 14); Line(g, p, 3, 17, 9, 11, 13, 15, 16, 12, 21, 17);
+                        g.DrawEllipse(p, 14, 7, 3, 3);
                         break;
                     case "page":
                         Line(g, p, 6, 3, 14, 3, 19, 8, 19, 21, 6, 21, 6, 3); Line(g, p, 14, 3, 14, 8, 19, 8);

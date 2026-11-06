@@ -56,6 +56,7 @@ namespace gInk
         {
             if (IC.CollectingInk)
                 return;
+            LeaveFocusAdjusting();
 
             // Leaving Cursor from the Aula Ink bar: the tool saved by ppInk's pointer button must not
             // come back on the next tick and replace the tool the teacher just chose.
@@ -349,12 +350,146 @@ namespace gInk
             }
         }
 
+        // ----- Advanced tools -----
+
+        private bool lassoThenMove;
+
+        /// <summary>
+        /// Selección: the teacher circles strokes with the lasso, then the selection can be dragged
+        /// right away (the Move tool takes over). Borrador deletes it, Lápiz ends.
+        /// </summary>
+        internal void ClassroomSelect()
+        {
+            if (IC.CollectingInk)
+                return;
+            LeaveFocusAdjusting();
+            if (Root.PointerMode)
+            {
+                SavedTool = Tools.Invalid;
+                SavedFilled = Filling.Empty;
+            }
+            StrokesSelection.Clear();
+            InprogressSelection = null;
+            SelectPen(-4);
+            lassoThenMove = true;
+        }
+
+        /// <summary>Called after a lasso or a click in lasso mode (queued, once the stroke is done).</summary>
+        internal void FinishClassroomLasso()
+        {
+            if (!lassoThenMove || !Root.LassoMode || IC.CollectingInk || Root.LegacyToolbar)
+                return;
+            int count = (InprogressSelection?.Count ?? 0) + StrokesSelection.Count;
+            if (count == 0)
+                return; // nothing circled yet: stay in lasso
+            lassoThenMove = false;
+            UseClassroomEditTool(Tools.Move, keepSelection: true);
+            int selected = StrokesSelection.Count;
+            Root.ClassroomBar?.Toast(selected == 1 ? "1 trazo seleccionado" : selected + " trazos seleccionados",
+                "Arrástralo para moverlo. Borrador lo elimina. Lápiz termina.");
+        }
+
+        /// <summary>Move, Copy or Edit with the classroom ink kept (ppInk's SelectPen resets it).</summary>
+        internal void UseClassroomEditTool(int tool, bool keepSelection = false)
+        {
+            if (IC.CollectingInk)
+                return;
+            LeaveFocusAdjusting();
+            if (!keepSelection)
+            {
+                // «Mover / Copiar un trazo» acts on the stroke under the mouse, not on an old selection.
+                StrokesSelection.Clear();
+                InprogressSelection = null;
+            }
+            if (tool != Tools.Move)
+                lassoThenMove = false;
+            if (Root.PointerMode)
+            {
+                SavedTool = Tools.Invalid;
+                SavedFilled = Filling.Empty;
+            }
+            var keep = IC.DefaultDrawingAttributes.Clone();
+            int pen = LastPenSelected;
+            if (pen < 0 || !Root.PenEnabled[pen])
+                pen = Math.Max(0, Array.FindIndex(Root.PenEnabled, enabled => enabled));
+            SelectPen(pen);          // keeps the selection; leaves lasso, eraser and Cursor
+            IC.DefaultDrawingAttributes = keep;
+            SelectTool(tool, Filling.Empty);
+            if (tool == Tools.Move || tool == Tools.Copy)
+                IC.Cursor = System.Windows.Forms.Cursors.SizeAll;
+            Root.UponAllDrawingUpdate = true;
+        }
+
+        internal void ClassroomPanPage()
+        {
+            if (IC.CollectingInk)
+                return;
+            LeaveFocusAdjusting();
+            lassoThenMove = false;
+            if (Root.PointerMode)
+            {
+                SavedTool = Tools.Invalid;
+                SavedFilled = Filling.Empty;
+            }
+            SelectPen(-3);
+            IC.Cursor = System.Windows.Forms.Cursors.SizeAll;
+        }
+
+        internal bool ZoomActive => ZoomForm.Visible || ZoomCapturing || ZoomCaptured || SpotLightMode;
+
+        /// <summary>Lupa: a magnifier that follows the mouse. A second call turns it off.</summary>
+        internal void ClassroomMagnifier()
+        {
+            if (IC.CollectingInk)
+                return;
+            bool wasOn = ZoomForm.Visible;
+            StopAllZooms();
+            if (!wasOn)
+                ActivateZoomDyn();
+            Root.UponAllDrawingUpdate = true;
+        }
+
+        /// <summary>Ampliar una zona: drag a rectangle and it fills the screen until «Salir del zoom».</summary>
+        internal void ClassroomZoomArea()
+        {
+            if (IC.CollectingInk)
+                return;
+            StopAllZooms();
+            if (Root.PointerMode || Root.CurrentPen < 0 || Root.LassoMode || Root.PanMode)
+                RestoreClassroomPen(false);
+            LeaveFocusAdjusting();
+            StartZoomCapt();
+        }
+
+        internal void ClassroomStopZoom()
+        {
+            StopAllZooms();
+            if (Root.CurrentPen >= 0 && !Root.PointerMode)
+                RefreshClassroomCursor();
+            Root.UponAllDrawingUpdate = true;
+        }
+
         internal void ClassroomZoom() => btZoom_click(btZoom, EventArgs.Empty);
+
         internal void ClassroomImages()
         {
+            if (IC.CollectingInk)
+                return;
+            LeaveFocusAdjusting();
+            lassoThenMove = false;
+            if (Root.PointerMode)
+            {
+                SavedTool = Tools.Invalid;
+                SavedFilled = Filling.Empty;
+            }
+            var keep = IC.DefaultDrawingAttributes.Clone();
             MouseTimeDown = DateTime.MinValue;
             btTool_Click(btClipArt, EventArgs.Empty);
+            IC.DefaultDrawingAttributes = keep; // the stamp tool must not reset the classroom ink
+            TextEdited = true;
         }
+
+        internal bool VideoAvailable => Root.VideoRecordMode != VideoRecordMode.NoVideo;
 
         internal void ClassroomVideo() => btVideo_Click(null, EventArgs.Empty);
     }

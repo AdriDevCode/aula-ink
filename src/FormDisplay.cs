@@ -1173,6 +1173,9 @@ namespace gInk
             else
                 MemoSpotLight = false;
 
+            // Foco: cover everything but the chosen area, above the ink.
+            Root.FormCollection?.PaintClassroomFocus(gOutCanvus, new Rectangle(0, 0, Width, Height));
+
 
             if (draw)
                 UpdateLayeredWindow(this.Handle, screenDc, ref topPos, ref size, OutcanvusDc, ref pointSource, 0, ref blend, ULW_ALPHA);
@@ -1310,7 +1313,7 @@ namespace gInk
 				}
 			}
 
-			else if ((Root.FormCollection != null && Root.FormCollection.Visible) && (Root.FormCollection.IC != null && Root.FormCollection.Visible) && Root.FormCollection.IC.CollectingInk && Root.EraserMode == false && Root.InkVisible)
+			else if ((Root.FormCollection != null && Root.FormCollection.Visible) && (Root.FormCollection.IC != null && Root.FormCollection.Visible) && Root.FormCollection.IC.CollectingInk && Root.EraserMode == false && !Root.FormCollection.FocusAdjusting && Root.InkVisible)
 			{ // Drawing in progress : we get the last stroke in the list, if we have to draw because not deleted and not a shape in progress
               //we replace the rectangle containing the stroke by the saved one and 
 
