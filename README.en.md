@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/imagenes/portada.jpg" alt="Aula Ink: write and draw on top of any program or on a dark or white board"></p>
+<p align="center"><img src="docs/imagenes/portada.en.jpg" alt="Aula Ink: write and draw on top of any program or on a dark or white board"></p>
 
 <p align="center"><b>English</b> · <a href="readme.md">Español</a></p>
 
