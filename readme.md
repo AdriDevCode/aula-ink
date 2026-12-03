@@ -1,5 +1,7 @@
 <p align="center"><img src="docs/imagenes/portada.jpg" alt="Aula Ink: escribe y dibuja encima de cualquier programa o en una pizarra oscura o blanca"></p>
 
+<p align="center"><a href="README.en.md">English</a> · <b>Español</b></p>
+
 # <img src="docs/imagenes/logo.png" alt="" width="40" align="top"> Aula Ink
 
 Pizarra portable para Windows de 64 bits, desarrollada para clases por **AdriDev**.
