@@ -6,5 +6,5 @@ Lee [CONTINUAR.md](CONTINUAR.md) antes de modificar Aula Ink. Reúne el estado d
 - Conserva los archivos de trazos existentes, la presión que entrega Windows Ink y la diferencia entre los colores de paleta y los personalizados. Cambiar de fondo conserva los trazos de la página.
 - Usa [Build-AulaInk.ps1](Build-AulaInk.ps1) para preparar la entrega WinForms x64. Valida con los scripts de [tests](tests/) y prueba el ZIP extraído si cambias el arranque o el empaquetado. Distingue entradas sintéticas, pruebas con ratón real y pruebas con una tableta física.
 - Guarda los cambios de código y documentación en el repositorio. Mantén los binarios generados en `release/` y el trabajo temporal en `build/`. Para probar arranque o configuración, usa una copia extraída o un perfil separado.
-- Mantén la marca AdriDev y los avisos de [licencia MIT](license.txt). `origin` apunta a ppInk, el repositorio de origen. Cualquier publicación requiere una petición explícita.
+- Mantén la marca AdriDev y los avisos de [licencia MIT](license.txt). `origin` es el fork público https://github.com/AdriDevCode/aula-ink y `upstream` es ppInk, el repositorio de origen. Cualquier publicación requiere una petición explícita.
 - Si el usuario pide revisión con Opus, indica el alcance a Claude Code u OpenCode, distingue revisión de edición y verifica localmente los cambios que produzca.
